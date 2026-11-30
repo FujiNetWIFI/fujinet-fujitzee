@@ -34,6 +34,7 @@ extern unsigned char screen[], screenBak[], pmBase[];
 #define PAL     0xC014
 #define PRIOR   0xC01B
 #define GRACTL  0xC01D
+#define CONSOL  0xC01F
 #define PMBASE  0xD407
 #define CHBASE  0xD409
 
@@ -112,6 +113,11 @@ void setColorMode(unsigned char mode) {
 
 
 void initGraphics() {
+  // Bit 2 powers the sticks' pots, which the crt0 cleared: without it a
+  // real console reads them as held down (emulators don't care). Bits 0-1
+  // select controller 1.
+  POKE(CONSOL, 0x04);
+
   // RAM is not cleared at power-on, and player 0 and the missiles show
   // every line, not just the ones the board draws
   memset(PM_BASE, 0, 0x800);
