@@ -1,7 +1,7 @@
 #ifndef MISC_H
 #define MISC_H
 
-#if defined(__ADAM__) || defined(BUILD_SMS) || defined(__H89__) || defined(__TRS80M2__)
+#if defined(__ADAM__) || defined(BUILD_SMS) || defined(__H89__) || defined(__TRS80M2__) || defined(__TRS80M4__)
 /* z88dk's conio.h maps cgetc() onto getk(), a dead stub on the Adam
  * target - kbhit/cgetc are implemented over EOS in src/adam/input.c.
  * cgetc must return unsigned: sccz80 chars are signed and the Adam's
@@ -10,7 +10,8 @@
  * The Master System is z88dk too, with no keyboard: src/sms/input.c
  * reports its buttons as these key codes. So are the Heathkit H89, whose
  * src/h89/input.c decodes the H19's escape sequences itself, and the
- * TRS-80 Model II, whose src/model2/input.c reads the BIOS console raw. */
+ * TRS-80 Model II, whose src/model2/input.c reads the BIOS console raw,
+ * and the Model 4, whose src/model4/input.c reads the LS-DOS keyboard. */
 unsigned char kbhit(void);
 unsigned char cgetc(void);
 #elif !defined(__WATCOMC__)

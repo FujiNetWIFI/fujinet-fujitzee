@@ -129,6 +129,21 @@ CFLAGS_EXTRA_MODEL2 = -O3 -DCUSTOM_FUJINET_CALLS
 # CRT_TRIM_BSS leaves BSS out of the .com, so less loads over the bus
 LDFLAGS_EXTRA_MODEL2 = $(H89_LDFLAGS) -pragma-define:CRT_TRIM_BSS=1
 
+# TRS-80 Model 4/4P (LS-DOS 6.3, a FujiNet over RS-232):
+#   make model4                  fujinet-nio: r2r/model4/FUJITZEE.CMD, and
+#                                fujitzee.img (a data disk holding it) given
+#                                LSDOS_DSK=<L631NEW.DSK>
+#   make model4 FUJINET=fujinet  FujiNet's RS-232 firmware: r2r/model4-fujinet/
+# Not a mekkogx platform, so not in PLATFORMS: fujinet-lib has no Model 4 bus
+# (src/model4/fujinet/ supplies one), the nio build uses fujinet-nio-lib, and
+# both link their own LS-DOS start-up at 3000h. support/model4/build.sh fetches
+# its checkouts (NIO_LIB=, BOOT_4P=, FN_LIB=<dir> use local ones); see
+# src/model4/README.md.
+.PHONY: model4
+
+model4:
+	FUJINET=$(or $(FUJINET),nio) ./support/model4/build.sh
+
 # CoCo: optimization + memory layout from old Makefile.coco
 CFLAGS_EXTRA_COCO  += -fomit-frame-pointer -O2 -Wno-const
 

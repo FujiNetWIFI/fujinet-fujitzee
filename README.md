@@ -18,6 +18,7 @@ Fujitzee is a clone of the popular Yahtzee dice game.
 * **Sega Master System** *(cartridge, over the FujiNet cart mailbox)*
 * **Heathkit H89** *(HDOS and CP/M, on the H19 terminal, over the H89 FujiNet card)*
 * **TRS-80 Model II** *(Pickles & Trout CP/M)*
+* **TRS-80 Model 4/4P** *(LS-DOS 6.3, fujinet-nio or FujiNet over RS-232)*
 * *Please contribute to add more!*
 
 ### To build
@@ -279,6 +280,27 @@ make model2      # -> r2r/model2/fujitzee.imd: FUJITZEE
 Keys: the arrows (or `, . - =`, and F1/F2 for up/down) move, **SPACE** or
 **ENTER** selects, and **ESC** or **BREAK** opens the menu. **Q** at the
 table list loads the Model II lobby from `fujinet.online`.
+
+### To build: *TRS-80 Model 4/4P*
+
+The shared C core for LS-DOS 6.3, with a FujiNet on the RS-232 port, built by
+`support/model4/build.sh` with z88dk (not a mekkogx platform, so not in
+`PLATFORMS`), with the platform layer in `src/model4/`. It is the Model II's
+board drawn in the 4's block graphics, in two builds: for
+[fujinet-nio](https://github.com/fujinet-nio/fujinet-nio) (the default) and for
+FujiNet's RS-232 firmware.
+
+```
+make model4 LSDOS_DSK=<L631NEW.DSK>                  # -> r2r/model4/FUJITZEE.CMD, fujitzee.img
+make model4 FUJINET=fujinet LSDOS_DSK=<L631NEW.DSK>  # -> r2r/model4-fujinet/
+```
+
+`fujitzee.img` is an LS-DOS data disk holding the game. On fujinet-nio:
+`FMOUNT :1 host:/images/fujitzee.img SS=256`, then `FUJITZEE`.
+
+Keys: the arrows (or `, . - =`, and F1/F2 for up/down) move, **SPACE** or
+**ENTER** selects, and **BREAK** (or SHIFT+Up) opens the menu. **Q** at the
+table list returns to LS-DOS. See [src/model4/README.md](src/model4/README.md).
 
 # Server / Api details
 
