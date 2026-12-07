@@ -54,8 +54,12 @@ def main(path):
     px = im.load()
     bg = Counter(px[x, y] for y in range(H) for x in range(W)).most_common(1)[0][0]
 
-    ink = [(x, y) for y in range(H) for x in range(40, 140) if px[x, y] != bg
-           and px[x, y] != (0, 0, 0)]
+    # The cursor row is a bar of the highlight colour with the text in the page
+    # colour, so the bar is not ink and must not move the origin.
+    bar = {y for y in range(H) if sum(classify(px[x, y], bg) == CURSOR
+                                      for x in range(40, 140)) > 60}
+    ink = [(x, y) for y in range(H) if y not in bar for x in range(40, 140)
+           if px[x, y] != bg and px[x, y] != (0, 0, 0)]
     if not ink:
         sys.exit("scrcheck: nothing on screen at all")
     x0 = min(x for x, _ in ink)
@@ -75,7 +79,12 @@ def main(path):
                 v = 0
                 for dx in range(3):
                     p = px[x0 + c * CELL_W + dx, top + ln]
-                    if p != bg:
+                    if r == CARD0 + 10:     # inverse: the ink is the page colour
+                        if p == bg:
+                            v |= 4 >> dx
+                        else:
+                            colours.add(classify(p, bg))
+                    elif p != bg:
                         v |= 4 >> dx
                         colours.add(classify(p, bg))
                 bits.append(v)

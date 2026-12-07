@@ -340,13 +340,22 @@ DINK:   sta     WSYNC
         sta     GRP0            ; 3   -> 11     reloads the DELAYED GRP1
         ldx     FZROW           ; 3   -> 14
         inx                     ; 2   -> 16   the row these colours are FOR
-        lda     FZBGT,x         ; 4   -> 20
-        sta     COLUBK          ; 3   -> 23   by cycle 32 at the latest, while
+; The highlighted row: the score cursor on your own turn, or the row a bot
+; just took during a reveal. They are the same two cells because they are
+; never both live. It is drawn INVERSE: the background takes the highlight
+; colour and the ink takes the page's, so the bar is a background write the
+; seam was going to make anyway. The compare comes first so the bar starts on
+; THIS line -- the blank last line of the row above -- and not part way along
+; it.
+        cpx     FZHL            ; 3   -> 19
+        beq     DHLRW           ; 2/3 -> 21 / 22
+        lda     FZBGT,x         ; 4   -> 25
+        sta     COLUBK          ; 3   -> 28   by cycle 32 at the latest, while
                                 ;   the playfield border is still drawing over
                                 ;   the background
-        stx     FZROW           ; 3   -> 26   X still holds it, and `inc`
+        stx     FZROW           ; 3   -> 31   X still holds it, and `inc`
                                 ;   costs five cycles this line has not got
-        iny                     ; 2   -> 28   step past the blank plane byte
+        iny                     ; 2   -> 33   step past the blank plane byte
 ; The potential mask, one bit consumed per seam. The shifts run from the TOP:
 ; `asl` lifts FZGRW1's bit 7 into carry and `rol` lifts FZGRW0's bit 7 out
 ; through it, so the carry left here is the OLD bit 15 -- and the seam that
@@ -354,24 +363,34 @@ DINK:   sta     WSYNC
 ; rows RCARD0..RTOTAL, so GRNBLD sets bits 16-2 down to 16-16 and leaves the
 ; rest zero; every other row falls out white. Off by one here and the whole
 ; card is green one row up.
-        asl     FZGRW1          ; 5   -> 33
-        rol     FZGRW0          ; 5   -> 38
-        lda     #CWHITE         ; 2   -> 40
-        bcc     DSM1            ; 2/3 -> 42
-        lda     #CGREEN         ; 2   -> 44
-; The highlighted row: the score cursor on your own turn, or the row a bot
-; just took during a reveal. They are the same two cells because they are
-; never both live -- the cursor exists only on your turn and the reveal only
-; on somebody else's -- which is what makes "hold up the row a bot chose"
-; cost two bytes of RAM and no kernel time at all.
-DSM1:   cpx     FZHL            ; 3   -> 47
-        bne     DSM2            ; 2/3 -> 49
-        lda     FZHLC           ; 3   -> 52
-DSM2:   sta     COLUP0          ; 3   -> 55
-        sta     COLUP1          ; 3   -> 58
-        cpx     FZROWE          ; 3   -> 61
-        bne     DROWL           ; 3   -> 64   + DROWL's 5 and the WSYNC's 3
+        asl     FZGRW1          ; 5   -> 38
+        rol     FZGRW0          ; 5   -> 43
+        lda     #CWHITE         ; 2   -> 45
+        bcc     DSM2            ; 2/3 -> 47 / 48
+        lda     #CGREEN         ; 2   -> 49
+DSM2:   sta     COLUP0          ; 3   -> 52
+        sta     COLUP1          ; 3   -> 55
+        cpx     FZROWE          ; 3   -> 58
+        bne     DROWL           ; 3   -> 61   + DROWL's 5 and the WSYNC's 3
 
+        ldx     SAVSP
+        txs
+        rts
+
+; The highlighted row's seam: the same writes with the colours swapped, and the
+; potential's green dropped because the bar says it all. Its mask bit is still
+; consumed, or every row after it would be green one row up.
+DHLRW:  lda     FZHLC           ; 3   -> 25   the bar
+        sta     COLUBK          ; 3   -> 28
+        stx     FZROW           ; 3   -> 31
+        iny                     ; 2   -> 33
+        asl     FZGRW1          ; 5   -> 38
+        rol     FZGRW0          ; 5   -> 43
+        lda     #CBG            ; 2   -> 45   ink in the page's colour
+        sta     COLUP0          ; 3   -> 48
+        sta     COLUP1          ; 3   -> 51
+        cpx     FZROWE          ; 3   -> 54
+        bne     DROWL           ; 3   -> 57
         ldx     SAVSP
         txs
         rts
