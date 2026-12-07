@@ -186,8 +186,8 @@ FCAKRD  EQU     $DD
 FCAKWR  EQU     $DE
 ; The shared FujiNet username: creator 1, app 1, key 0. Every game in the
 ; family reads the same slot, which is the point of it. Key 3 is the lobby's
-; room handoff -- "<endpoint>?table=<id>" -- which Fujitzee writes on joining
-; and clears on leaving, so the desktop lobby can follow you in.
+; room handoff -- "<endpoint>?table=<id>" -- which the lobby writes when it
+; joins us to a table; we read it at start-up and clear it on leaving.
 AKCREAT EQU     1
 AKAPP   EQU     1
 AKKEY   EQU     0

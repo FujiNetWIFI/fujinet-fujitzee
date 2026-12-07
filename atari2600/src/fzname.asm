@@ -37,12 +37,13 @@ RNAMED  EQU     6               ; where what has been typed is shown
 
         ORG     $1000
 
-MENTRY: jsr     AKREAD
+MENTRY: lda     FZENT
+        cmp     #ENCLRK
+        bne     MENT1
+        jmp     NMCLR
+MENT1:  jsr     AKREAD
         bne     MEDIT
-        lda     #ENTABLE        ; a name was already there: straight on
-        sta     FZENT
-        lda     #BANKNET
-        jmp     FZGOTO
+        jmp     NMDONE          ; a name was already there: straight on
 
 ; ---- the keyboard ----
 MEDIT:  lda     #PBNAME
@@ -205,7 +206,30 @@ MARD:   lda     #SN_CLICK
 
 ; MDONE -- keep the name, then go and list the tables.
 MDONE:  jsr     AKWRITE
-        lda     #ENTABLE
+NMDONE: jsr     SRVSET
+        bcc     NMTAB
+; The lobby sat us down: straight to that table, as LJOIN does.
+        lda     #$FF            ; a joined table is a new game: mute every
+        sta     FZPRVAC         ;   edge until the first reply has landed
+        sta     FZPRVRL
+        sta     FZPRVPC
+        sta     FZPRVCL
+        lda     #0
+        sta     FZREQ2
+        lda     #ENFETCH
+        sta     FZENT
+        lda     #BANKNET
+        jmp     FZGOTO
+NMTAB:  lda     #ENTABLE
+        sta     FZENT
+        lda     #BANKNET
+        jmp     FZGOTO
+
+; Leaving a table the lobby joined: forget it, then /leave.
+NMCLR:  lda     #2
+        sta     VBLANK
+        jsr     AKCLR           ; best effort
+        lda     #ENLEAVE
         sta     FZENT
         lda     #BANKNET
         jmp     FZGOTO
@@ -222,7 +246,9 @@ MDONE:  jsr     AKWRITE
 ;
 ; It also fails outright when the adapter has no SD card, which is not a
 ; client bug and is why the keyboard is the fallback rather than an error.
-AKOPEN: pha
+AKOPEN: pha                     ; the mode...
+        txa
+        pha                     ; ...and the key
         lda     #FNDEVF
         sta     FNDEV
         lda     #FCAKOPN
@@ -236,8 +262,8 @@ AKOPEN: pha
         sta     FNTX
         lda     #AKAPP
         sta     FNTX
-        lda     #AKKEY
-        sta     FNTX
+        pla
+        sta     FNTX            ; the key
         pla
         sta     FNTX            ; the mode
         lda     #0
@@ -249,6 +275,7 @@ AKOX:   rts
 
 ; AKREAD -- the shared username into the name buffer. Z set if there was one.
 AKREAD: lda     #AKMRD
+        ldx     #AKKEY
         jsr     AKOPEN
         bne     AKBAD
         lda     #FNDEVF
@@ -269,10 +296,20 @@ AKREAD: lda     #AKMRD
         lda     #PBNAME
         jsr     FNWSEL
         jsr     FNWRST
+; A space is a '+', as the C client sends it: a raw one in the URL ends the
+; request.
         ldx     #2
         ldy     #NAMEMAX
-        jsr     FNWRPL
-        lda     #0
+AKR1:   lda     FNRPLY,x
+        beq     AKR3
+        cmp     #' '
+        bne     AKR2
+        lda     #'+'
+AKR2:   sta     FNRSEL+FH_PATHC
+        inx
+        dey
+        bne     AKR1
+AKR3:   lda     #0
         rts
 AKBAD:  lda     #$FF
         rts
@@ -280,6 +317,7 @@ AKBAD:  lda     #$FF
 ; AKWRITE -- keep what was typed. The name is streamed out of the cartridge's
 ; own buffer, so it never crosses the bus in either direction.
 AKWRITE: lda   #AKMWR
+        ldx     #AKKEY
         jsr     AKOPEN
         bne     AKWX
         lda     #FNDEVF
@@ -298,6 +336,111 @@ AKWRITE: lda   #AKMWR
         jsr     FNWRAW
         jsr     FNGO
 AKWX:   rts
+
+;
+; AKCLR -- empty the lobby's server key, so a reboot does not sit us back
+; down at the table we just left. Best effort.
+AKCLR:  lda     #AKMWR
+        ldx     #AKKEYSV
+        jsr     AKOPEN
+        bne     AKCX
+        lda     #FNDEVF
+        sta     FNDEV
+        lda     #FCAKWR
+        sta     FNCMD
+        lda     #0
+        sta     FNNPR
+        jsr     FNBEG
+        lda     #0
+        sta     FNTX            ; a length of nothing
+        sta     FNTX
+        jmp     FNGO
+AKCX:   rts
+
+; SRVSET -- the server and the table, the way the lobby left them. C set if
+; the lobby joined us to a table (its id in PBTABLE). Either way PBROOM ends up
+; holding the server url that BLDURL streams: the lobby's when it gave one,
+; the baked-in one when it did not.
+SRVSET: jsr     SRVREAD
+        tay                     ; 0 = there is one; CDTMP = where its '?' is
+        lda     #PBROOM
+        jsr     FNWSEL
+        jsr     FNWRST
+        cpy     #0
+        bne     SRVDEF
+        ldx     #2
+SRV1:   cpx     FZTMP
+        beq     SRV2
+        lda     FNRPLY,x
+        sta     FNRSEL+FH_PATHC
+        inx
+        bne     SRV1
+SRV2:   lda     #PBTABLE
+        jsr     FNWSEL
+        jsr     FNWRST
+        lda     FZTMP
+        clc
+        adc     #7              ; past "?table="
+        tax
+        ldy     #9              ; an id is eight characters and a NUL
+        jsr     FNWRPL
+        sec
+        rts
+SRVDEF: ldy     #0
+SRVD1:  lda     UENDPT,y
+        beq     SRVD2
+        sta     FNRSEL+FH_PATHC
+        iny
+        bne     SRVD1
+SRVD2:  clc
+        rts
+
+; SRVREAD -- the lobby's server key. A = 0 if it holds "<server>?table=<id>",
+; and FZTMP is the offset of its '?' in the reply window.
+SRVREAD: lda    #AKMRD
+        ldx     #AKKEYSV
+        jsr     AKOPEN
+        bne     SRVBAD
+        lda     #FNDEVF
+        sta     FNDEV
+        lda     #FCAKRD
+        sta     FNCMD
+        lda     #0
+        sta     FNNPR
+        jsr     FNBEG
+        jsr     FNGO
+        bne     SRVBAD
+        jsr     FNACK
+        bne     SRVBAD
+        lda     FNRPLY+0
+        ora     FNRPLY+1
+        beq     SRVBAD          ; nothing written: no lobby, or we left
+        ldx     #1
+SRVQ:   inx
+        beq     SRVBAD
+        lda     FNRPLY,x
+        beq     SRVBAD
+        cmp     #'?'
+        bne     SRVQ
+        stx     FZTMP
+        ldy     #0
+SRVT:   inx
+        lda     FNRPLY,x
+        cmp     UTBL,y
+        bne     SRVBAD
+        iny
+        cpy     #6
+        bne     SRVT
+        lda     FNRPLY+1,x      ; and something after it
+        beq     SRVBAD
+        lda     #0
+        rts
+SRVBAD: lda     #$FF
+        rts
+
+UTBL:   DB      "table="
+
+        INCLUDE "../build/endpoint.inc"
 
 SNAMET: DB      "YOUR NAME",0
 SNAMEH: DB      "RST=DONE",0

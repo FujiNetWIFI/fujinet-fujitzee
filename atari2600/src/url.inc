@@ -42,9 +42,10 @@ BLDURL: lda     #'N'
         sta     FNTX
         lda     #':'
         sta     FNTX
-        ldx     #UENDPT&$FF
-        ldy     #UENDPT>>8
-        jsr     UTXP
+; The server, from the cartridge's third path buffer: fzname puts the lobby's
+; there when the lobby joined us to a table, the baked-in one when it did not.
+        lda     #PBROOM
+        jsr     UTXB
 
         lda     FZREQ
         cmp     #RQTABLE
@@ -127,7 +128,6 @@ BURLQ:  ldx     #UQTAB&$FF
         ldy     #UQBIN>>8
         jmp     UTXP
 
-        INCLUDE "../build/endpoint.inc"
 UTABLS: DB      "tables?bin=1",0
 USTATE: DB      "state",0
 UREADY: DB      "ready",0
