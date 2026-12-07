@@ -209,6 +209,9 @@ MDONE:  jsr     AKWRITE
 NMDONE: jsr     SRVSET
         bcc     NMTAB
 ; The lobby sat us down: straight to that table, as LJOIN does.
+; DINIT first: LJOIN comes after the list's DINIT, and this path has had no
+; screen set up at all -- the players that draw the text were never placed.
+        jsr     DINIT
         lda     #$FF            ; a joined table is a new game: mute every
         sta     FZPRVAC         ;   edge until the first reply has landed
         sta     FZPRVRL
