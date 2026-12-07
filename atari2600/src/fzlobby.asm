@@ -18,6 +18,7 @@ FZHASED EQU     1               ; the table id goes into a path buffer
 FZHASDEC EQU    0
 FZHASNET EQU    0
 FZHASHUD EQU    0
+FZHASCUE EQU    1               ; this bank starts cues
 SNDLAST EQU     SN_SEL
 
 ; THE TABLE LIST IS CAPPED AT SEVEN. FNWRPL and FNRPLA index the reply window

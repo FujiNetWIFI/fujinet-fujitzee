@@ -8,11 +8,11 @@ if os.getenv("DRIVE_LUA") then dofile(os.getenv("DRIVE_LUA")) end
 local cpu = manager.machine.devices[":maincpu"]
 local STKLOW = tonumber(os.getenv("STKLOW") or "0xD3")
 local low = 0xFF
-emu.register_frame_done(function()
+_G._stk_f = emu.add_machine_frame_notifier(function()
     local sp = cpu.state["SP"].value & 0xFF
     if sp < low then low = sp end
 end)
-emu.register_stop(function()
+_G._stk_s = emu.add_machine_stop_notifier(function()
     print(string.format("STACK low-water $01%02X (%d bytes used); floor $01%02X",
         low, 0xFF - low, STKLOW))
     if low < STKLOW then

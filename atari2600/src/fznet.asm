@@ -35,7 +35,9 @@ FZHASED EQU     0
 FZHASDEC EQU    0
 FZHASNET EQU    1
 FZHASHUD EQU    0
-; No sound.inc at all: nothing happens in this bank that a player did.
+FZHASCUE EQU    0               ; this bank starts cues
+; The sound is STEPPED here though never started: a cue begun just before the
+; switch would otherwise hold its note through the whole transaction.
 
         ORG     $1000
 
@@ -118,20 +120,31 @@ NGOOD:  lda     #0
         ldx     #LOBFRM
         jmp     NG2
 NG1:    cmp     #CLOVER
+        beq     NG1A
+; ON YOUR OWN TURN a poll buys nothing -- the clock is counted locally, time-up
+; forces one, and every move sends its own request -- and it costs the player
+; the controls for twenty-odd frames while the net, edge, card and chrome banks
+; run. A spectator is never "up", whatever the index says.
+        lda     FNRPLY+GOACTPL
         bne     NG2
-        ldx     #OVERFRM
+        lda     FNRPLY+GOVIEW
+        bne     NG2
+        ldx     #MYFRM
+        jmp     NG2
+NG1A:   ldx     #OVERFRM
 NG2:    stx     FZPOLL
 
         rts
 
 ; This bank draws but never composes, so its hook is an rts -- and it must
 ; still be called, because DFRAME calls it unconditionally.
-APPVBL: rts
+APPVBL: jmp     SNDSTEP
 
         INCLUDE "fzlib.inc"
         INCLUDE "state.inc"
         INCLUDE "net.inc"
         INCLUDE "url.inc"
+        INCLUDE "sound.inc"
         INCLUDE "disp.inc"
 
         IF      * > FZART

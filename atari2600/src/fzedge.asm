@@ -28,6 +28,7 @@ FZHASED EQU     0
 FZHASDEC EQU    0
 FZHASNET EQU    0
 FZHASHUD EQU    1               ; the hold markers and the ROLL tile
+FZHASCUE EQU    1               ; this bank starts cues
 SNDLAST EQU     SN_BOT          ; the reveal's falling pair is the last cue
                                 ;   this bank can fire
 

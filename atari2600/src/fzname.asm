@@ -28,6 +28,7 @@ FZHASED EQU     1
 FZHASDEC EQU    0
 FZHASNET EQU    0
 FZHASHUD EQU    0
+FZHASCUE EQU    1               ; this bank starts cues
 SNDLAST EQU     SN_SEL
 
 KBROWS  EQU     3

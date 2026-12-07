@@ -19,6 +19,7 @@ FZHASED EQU     0
 FZHASDEC EQU    0
 FZHASNET EQU    0
 FZHASHUD EQU    0
+FZHASCUE EQU    1               ; this bank starts cues
 SNDLAST EQU     SN_BAD          ; this bank fires every cue there is
 
         ORG     $1000
@@ -33,6 +34,9 @@ GENTRY: lda     FZENT
 ; ENGCOLD: a table was just joined, or the screen class changed under us.
         jsr     DINIT
         jsr     TURNRS
+        lda     INCUR           ; the switch as it is NOW: FZDIFF shares a cell
+        and     #IN_DIFF        ;   with the list index of the banks before us,
+        sta     FZDIFF          ;   and a stale one reads as a flip
         lda     #$FF
         sta     FZPRVAC
         sta     FZPRVRL

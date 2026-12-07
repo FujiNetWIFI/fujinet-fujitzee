@@ -64,8 +64,6 @@ NOPEN:  lda     #NETDEV
         lda     #FNEOK
         rts
 NOBAD:  sta     FZERR
-        lda     #1
-        sta     FZSTEP
         lda     #$FF
         rts
 
@@ -98,8 +96,6 @@ NSTATUS: lda    #NETDEV
         rts
 NSBAD2: lda     FNRPLY+NSDEVST  ; report what the server actually said
 NSBAD:  sta     FZERR
-        lda     #2
-        sta     FZSTEP
         lda     #$FF
         rts
 
@@ -149,8 +145,6 @@ NREAD:  lda     #NETDEV
         lda     #FNEOK
         rts
 NRBAD:  sta     FZERR
-        lda     #3
-        sta     FZSTEP
         lda     #$FF
         rts
 

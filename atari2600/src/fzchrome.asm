@@ -25,6 +25,7 @@ FZHASED EQU     0
 FZHASDEC EQU    1
 FZHASNET EQU    0
 FZHASHUD EQU    0
+FZHASCUE EQU    0               ; this bank starts cues
 
         ORG     $1000
 
@@ -37,7 +38,8 @@ HENTRY: lda     #0
 
 ; ---------------------------------------------------------------------------
 ; One pass a frame, so no single vblank has to carry the whole chrome.
-APPVBL: lda     FZREDRW
+APPVBL: jsr     SNDSTEP         ; a cue begun in the last bank keeps playing
+        lda     FZREDRW
         beq     HP0
         cmp     #1
         beq     HP1
@@ -89,6 +91,7 @@ SHINT:  DB      "SEL=MENU",0
         INCLUDE "fzlib.inc"
         INCLUDE "state.inc"
         INCLUDE "chrome.inc"
+        INCLUDE "sound.inc"
         INCLUDE "disp.inc"
 
         IF      * > FZART

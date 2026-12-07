@@ -183,8 +183,10 @@ FZRXL1  EQU     $97
 FZMIN0  EQU     $98             ; the length this request will settle for
 FZMIN1  EQU     $99
 FZERR   EQU     $9A             ; the last failure
-FZSTEP  EQU     $9B             ; where it happened: 1 open 2 status 3 read
-                                ;   4 validate
+SNDCNT  EQU     $9B             ; frames left on a cue. ITS OWN CELL: it was $AB,
+                                ;   which is also FZCNT and FZNLEN, and every cue
+                                ;   the lobby or the keyboard fired zeroed one of
+                                ;   them -- and LCOUNT kept the cue from ever ending
 FZROW   EQU     $9C             ; kernel: the row being drawn
 FZERR2  EQU     $9C             ; APICALL's result, parked across a switch --
                                 ;   the bank that issues requests has no kernel
@@ -215,7 +217,6 @@ FZDIFF  EQU     $AA             ; the latched difficulty level -- GAME BANK
                                 ;   ONLY; FZSEL belongs to the lobby, menu and
                                 ;   name banks, which are different 2K images
 FZCNT   EQU     $AB             ; rows on the table list  -- LOBBY BANK ONLY
-SNDCNT  EQU     $AB             ; frames left on a cue    -- GAME BANK ONLY
 FZNLEN  EQU     $AB             ; characters typed        -- NAME BANK ONLY
 SNDPTR  EQU     $AC             ; the sound script step, 0 = silent
 FZPCNT  EQU     $AD             ; playerCount from the last reply
@@ -356,6 +357,7 @@ CLSTAND EQU     3               ; the left difficulty switch is UP
 POLLFRM EQU     90              ; between /state polls in play, ~1.5s
 LOBFRM  EQU     120             ; in the lobby, ~2s
 OVERFRM EQU     180             ; at game over, ~3s: the server resets
+MYFRM   EQU     240             ; on your own turn, ~4s: see NGOOD
 FAILFRM EQU     150             ; after a failed poll
 TURNFRM EQU     4               ; after a staged action: its reply IS the
                                 ;   next state, so there is no second trip

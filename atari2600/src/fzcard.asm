@@ -31,6 +31,7 @@ FZHASED EQU     0
 FZHASDEC EQU    1
 FZHASNET EQU    0
 FZHASHUD EQU    0
+FZHASCUE EQU    0               ; this bank starts cues
 
 ; The vblank is VBTIM (43) units of 64 cycles. Measured, not estimated: an
 ; ordinary row costs about eleven of them -- the eight-column label is eight
@@ -53,7 +54,7 @@ CENTRY: lda     #0
         jmp     DLOOP
 
 ; ---------------------------------------------------------------------------
-APPVBL:
+APPVBL: jsr     SNDSTEP         ; a cue begun in the last bank keeps playing
 ; ---- the card rows, a few to a frame ----
 ;
 ; Ask the timer after every row whether there is room for another, and TEST
@@ -126,6 +127,7 @@ CDONE:  lda     #ENCHROME
         INCLUDE "fzlib.inc"
         INCLUDE "state.inc"
         INCLUDE "card.inc"
+        INCLUDE "sound.inc"
         INCLUDE "disp.inc"
 
         IF      * > FZART
