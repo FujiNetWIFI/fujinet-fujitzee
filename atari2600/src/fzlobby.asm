@@ -83,6 +83,7 @@ LPB1:   txa
 LLIST:  lda     #0
         sta     FZSEL
         jsr     DINIT
+        jsr     FNCLS           ; the menu's rows would stay under the list
 ; COUNT BEFORE DRAWING. The count was worked out in the hook and the first
 ; draw happened before the first hook, so the listing came up with a title, a
 ; hint, and no tables at all.

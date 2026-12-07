@@ -52,7 +52,11 @@
 FNCLS:  ldx     #0
 FNCLS1: txa
         jsr     FNROWA
-        jsr     FNENDR
+        txa
+        pha
+        jsr     FNENDW          ; the real cart has ONE row slot: wait for it
+        pla
+        tax
         inx
         cpx     #FNTROW
         bcc     FNCLS1
@@ -96,9 +100,11 @@ FNSETP: stx     FNPTRL
 FNENDW: ldx     FNBTXG
         lda     #0
         sta     FNRSEL+FH_TEND
-        ldy     #128
-FNEW1:  cpx     FNBTXG
+        ldy     #0              ; 256 polls of 17 cycles, ~3.7 ms: the lobby's
+FNEW1:  cpx     FNBTXG          ;   bound, proven on a real cart
         bne     FNEW2
+        nop
+        nop
         dey
         bne     FNEW1
 FNEW2:  rts
@@ -109,9 +115,11 @@ FNEW2:  rts
 ; one's before it ran. Clobbers X and Y.
 FNBLIT: ldx     FNBGEN
         sta     FNRSEL+FH_BGO
-        ldy     #128
+        ldy     #0
 FNBL1:  cpx     FNBGEN
         bne     FNBL2
+        nop
+        nop
         dey
         bne     FNBL1
 FNBL2:  rts
