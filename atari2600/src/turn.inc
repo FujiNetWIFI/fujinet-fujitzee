@@ -49,6 +49,7 @@ TIT2:   lda     FZTMP
         lda     #1              ; cross to the card
         sta     FZUIMD
         jsr     PICKBEST
+        jsr     THLSET
         lda     #SN_CLICK
         jmp     SNDCUE
 TIT3:   lda     FZTMP
@@ -86,6 +87,7 @@ TICARD: lda     FZTMP
         and     #IN_UP
         beq     TIC1
         jsr     SKPUP
+        jsr     THLSET
         lda     #SN_CLICK
         jmp     SNDCUE
 TIC1:   lda     FZTMP
@@ -97,7 +99,8 @@ TIC1:   lda     FZTMP
         sta     FZUIMD
         lda     #NDICE
         sta     FZDCUR
-TIC1A:  lda     #SN_CLICK
+TIC1A:  jsr     THLSET
+        lda     #SN_CLICK
         jmp     SNDCUE
 TIC2:   lda     FZTMP
         and     #IN_FIRE
@@ -114,6 +117,28 @@ TIC2:   lda     FZTMP
         lda     #SN_SEL
         jmp     SNDCUE
 TIC9:   rts
+
+; THLSET -- put the highlight where the cursor now is, THIS frame. The bar is
+; two cells the kernel reads every frame, so no recompose is needed. It used to
+; be set only when a poll's reply landed (CEDGE), up to a second and a half
+; after the press: the bar lagged the real cursor, a player pressed again to
+; make it move, and ran past the row they wanted.
+; The slot to the card row is the card's own layout: slots 0-5 are rows 0-5,
+; slots 6 and 7 share row 6 and cannot be chosen, and slots 8-14 are rows 7-13.
+THLSET: lda     #$FF
+        sta     FZHL
+        lda     FZUIMD
+        beq     THL9            ; on the tray: no row is highlighted
+        lda     FZSCUR
+        cmp     #8
+        bcc     THL1
+        sbc     #1              ; carry is set
+THL1:   clc
+        adc     #RCARD0
+        sta     FZHL
+        lda     #CCURSOR
+        sta     FZHLC
+THL9:   rts
 
 ; SKPUP / SKPDN -- move FZSCUR to the next SELECTABLE slot.
 ;
