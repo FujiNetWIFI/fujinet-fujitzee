@@ -186,6 +186,18 @@ CE6:    lda     FZMYTRN         ; three rising tones, BEFORE the draw: an
         jsr     SNDCUE
 CE7:    lda     FZACT
         sta     FZPRVAC
+; THE VIEW FOLLOWS WHOEVER IS UP, every poll and not just on a turn edge. The
+; reveal above points it at the bot whose row was just taken and jumps past
+; CE5, and FZPRVAC then catches up with FZACT -- so no later poll saw an edge,
+; and your own turn was played over the bot's card until the next change.
+        lda     FZREVSL
+        cmp     #$FF
+        bne     CE7A            ; a reveal is holding the bot's card up
+        lda     FZACT
+        cmp     #$FF
+        beq     CE7A
+        sta     FZVIEW
+CE7A:
 
 ; When the last roll has gone, park the cursor on the highest-paying open row:
 ; fire, fire, fire, fire then plays a legal, if artless, game.
