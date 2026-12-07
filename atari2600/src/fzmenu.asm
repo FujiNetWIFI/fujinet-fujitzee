@@ -178,9 +178,9 @@ UARES:  lda     #SN_SEL
 
 ULEAVE: lda     #SN_SEL
         jsr     SNDCUE
-        lda     #ENLEAVE
-        sta     FZENT
-        lda     #BANKNET
+        lda     #ENCLRK         ; the lobby's server key first, or a reboot
+        sta     FZENT           ;   would sit us back down at this table
+        lda     #BANKNAM
         jmp     FZGOTO
 
 SMENUT: DB      "MENU",0

@@ -47,6 +47,7 @@ ENGNEXT EQU     10              ; bank 1: composed, between frames: run
 ENRESUME EQU    11              ; bank 5: the menu closed, mid-frame
 ENCHROME EQU    12              ; bank 6: the chrome pass, mid-frame
 ENEDGE  EQU     16              ; bank 7: what the reply changed
+ENCLRK  EQU     14              ; bank 4: clear the lobby's server key, then ENLEAVE
 ENGRUND EQU     13              ; bank 1: as ENGRUN, after a compose: DINIT
 
 ; ---------------- requests ----------------
