@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # build.sh -- assemble the Atari 2600 Fujitzee client.
 #
-#   ./build.sh            the client:    build/fujitzee.bin, 16384 bytes
-#   ./build.sh layout     the screen with no network: build/layout.bin
+#   ./build.sh            the client: build/fujitzee.bin, 32768 bytes
 #
 # The client is (N+1) x 2048 bytes: N 2K banks then the 2K fixed half, which
 # is the layout vcs_set_image expects. MAME's vcs_cart_slot_device::call_load()
 # accepts only 4096/8192/16384/32768, so N is 1, 3, 7 or 15 and nothing
-# between. Seven banks are needed and the eighth part is the fixed half.
+# between. Seven banks are real; fifteen is the size that holds them and the
+# bank numbers they have, so the rest are stubs.
+#
+# It draws on the cartridge's 36-column kernel, so it needs firmware with
+# FN_BLIT_K36, FN_BLIT_K36BG and FN_BLIT_K36GLYPH (fujinet-firmware #2641,
+# #2645 and #2646). On anything older the first frame jumps into a kernel bank
+# that is not there.
 #
 # The "FUJI" claim is stamped into the fixed half. Without it the cartridge
 # treats the image as a game and the mailbox goes dead the moment it boots.
@@ -42,12 +47,11 @@ mkdir -p build
 # a failure, so the table can only hold what EVERY client has.
 python3 "$VCS/tools/checkdefs.py" \
     "$VCS/firmware/include/fuji_mailbox.h" src/fujinet.inc \
-    --extra "FB_TCELL=FN_BLIT_TCELL,FB_PATH=FN_BLIT_PATH,FB_TEXT=FN_BLIT_TEXT,FB_RAW=FN_BLIT_RAW,FNBGEN=FN_B_BLITGEN,FH_BSL=FN_HOT_BLIT_SL,FH_BSH=FN_HOT_BLIT_SH,FH_BDL=FN_HOT_BLIT_DL,FH_BDH=FN_HOT_BLIT_DH,FH_BCNT=FN_HOT_BLIT_CNT,FH_BGO=FN_HOT_BLIT_GO,FP_POPCH=FN_PATH_POPCH,FP_SEL0=FN_PATH_SEL0,FP_SEL1=FN_PATH_SEL1,FP_SEL3=FN_PATH_SEL3,FP_SEED=FN_PATH_SEED,FP_COMMIT=FN_PATH_COMMIT,FNTROW=FN_T_ROWS,FNTCLH=FN_T_CELL_H"
+    --extra "FB_TCELL=FN_BLIT_TCELL,FB_PATH=FN_BLIT_PATH,FB_TEXT=FN_BLIT_TEXT,FB_RAW=FN_BLIT_RAW,FNBGEN=FN_B_BLITGEN,FH_BSL=FN_HOT_BLIT_SL,FH_BSH=FN_HOT_BLIT_SH,FH_BDL=FN_HOT_BLIT_DL,FH_BDH=FN_HOT_BLIT_DH,FH_BCNT=FN_HOT_BLIT_CNT,FH_BGO=FN_HOT_BLIT_GO,FP_POPCH=FN_PATH_POPCH,FP_SEL0=FN_PATH_SEL0,FP_SEL1=FN_PATH_SEL1,FP_SEL2=FN_PATH_SEL2,FP_SEL3=FN_PATH_SEL3,FP_SEED=FN_PATH_SEED,FP_COMMIT=FN_PATH_COMMIT,FNTROW=FN_T_ROWS,FNTCLH=FN_T_CELL_H,FB_K36=FN_BLIT_K36,FB_K36BG=FN_BLIT_K36BG,FB_K36GLY=FN_BLIT_K36GLYPH,K36USER=FN_K36_USER,K36GLEN=FN_K36_GLYPHLEN,K36COL=FN_K36_COLS,K36ROW=FN_K36_ROWS,K36BK0=FN_K36_BANK0,K36NBK=FN_K36_NBANK,K36BACK=FN_K36_BACK,K36BAR=FN_K36_BAR"
 
-# The dice art, from the ASCII in tools/mkdice.py. Generated every build: the
-# art is included by two banks and checkart.py requires the two copies to be
-# identical, which a hand-edited file could not promise.
-python3 tools/mkdice.py > src/diceart.inc
+# The dice, from the ASCII in tools/mkdice.py: one copy, which the cold start
+# hands to the cartridge.
+python3 tools/mkdice.py > src/diceglyph.inc
 
 # Regenerated every run, so a stale value cannot survive an environment change.
 {
@@ -82,31 +86,11 @@ stampclaim() {
     echo "$f: $size bytes"
 }
 
-# ---------------- the layout ROM: one flat 4K image ----------------
-if [ "${1:-}" = "layout" ]; then
-    # The baked screen, from the picture in tools/mklayout.py. Generated here
-    # and not by hand: build/ is ignored, so a stale copy is the normal state
-    # of a fresh tree, and a stale one fails emu/scrcheck.py somewhere that
-    # looks like the kernel's fault.
-    python3 tools/mklayout.py > build/layoutscr.inc
-    assemble layout
-    bankfits layout $((0x1700))
-    "$P2BIN" build/layout.p build/layout.bin -r '$1000-$1FFF' -l 0
-    rm -f build/layout.p
-    # The layout ROM has no mailbox in it and runs in the stock cart slot, but
-    # it is stamped anyway: checkrom is the same gate for every image here, and
-    # four bytes of unused ROM is cheaper than a second code path.
-    stampclaim build/layout.bin
-    python3 "$VCS/tools/checkrom.py" build/layout.bin
-    exit 0
-fi
-
 # ---------------- the client: fifteen banks and the fixed half --------------
-# Eight are real and seven are stubs. A bank is 2048 bytes whatever the image
-# is, so the composer had to be split three ways however much room was left
-# over; the image is fifteen banks because eight is not one of the four sizes
-# MAME's cart slot accepts, not because the code wanted 32K.
-BANKS="fzlobby fzgame fznet fzmenu fzname fzcard fzchrome fzedge"
+# Seven are real. Bank 6 is a stub -- the composer took the old chrome bank's
+# work -- and so are 8-14: fifteen banks because the edge bank is number 7 and
+# eight is not one of the four sizes MAME's cart slot accepts.
+BANKS="fzlobby fzgame fznet fzmenu fzname fzcard fzstub fzedge"
 NSTUB=7
 
 # THE TAIL IS ASSEMBLED FIRST: it holds the shared transport, and the banks
@@ -114,23 +98,28 @@ NSTUB=7
 # actually assembled to. Nothing keeps a list of those by hand.
 assemble fztail
 python3 tools/mktail.py build/fztail.lst \
-    FNRW,FNARM,FNCHK,FNBEG,FNPB,FNPW,FNGO,FNACK,\
-FNROWA,FNCHR,FNENDR,FNSPC > build/tail.inc
+    KGO,FNRW,FNBEG,FNPB,FNPW,FNACK,\
+FNROWA,FNCHR,FNENDR,FNSPC,NEWFRM,FNFCHK > build/tail.inc
 tail -1 build/tail.inc | sed 's/^; */  tail: /'
 
-parts=()
-for b in $BANKS; do
-    assemble "$b"
-    bankfits "$b" $((0x1800))
-    "$P2BIN" "build/$b.p" "build/$b.bin" -r '$1000-$17FF' -l 0
-    rm -f "build/$b.p"
-    parts+=("build/$b.bin")
-done
-
+# The stub first: it is a bank of its own as well as the filler.
 assemble fzstub
 bankfits fzstub $((0x1800))
 "$P2BIN" build/fzstub.p build/fzstub.bin -r '$1000-$17FF' -l 0
 rm -f build/fzstub.p
+
+# Every real bank must stop before $17FD, where the kernel hands the frame
+# back (fzdisp36.inc's ORG K36BACK is the one thing allowed there).
+parts=()
+for b in $BANKS; do
+    if [ "$b" != fzstub ]; then
+        assemble "$b"
+        bankfits "$b" $((0x17FD))
+        "$P2BIN" "build/$b.p" "build/$b.bin" -r '$1000-$17FF' -l 0
+        rm -f "build/$b.p"
+    fi
+    parts+=("build/$b.bin")
+done
 for i in $(seq 1 $NSTUB); do parts+=("build/fzstub.bin"); done
 
 "$P2BIN" build/fztail.p build/fztail.bin -r '$1800-$1FFF' -l 0
@@ -141,6 +130,3 @@ rm -f build/fz*.bin
 
 stampclaim build/fujitzee.bin
 python3 "$VCS/tools/checkrom.py" build/fujitzee.bin
-# The dice art is carried by TWO banks and DPTRn+1 survives a bank switch, so
-# the two copies must be at the same address and byte-identical.
-python3 tools/checkart.py build/fujitzee.bin

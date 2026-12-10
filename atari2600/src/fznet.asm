@@ -5,16 +5,13 @@
 ; can get. A poll happens every ninety frames, so paying a bank switch for one
 ; costs nothing.
 ;
-; IT CARRIES THE KERNEL AND THE DICE ART, though it composes nothing. A
-; transaction is several socket round trips and the transport's wait for
-; ACKSEQ is a spin loop; spun blind, the picture stops for the duration and
-; the set sees a flash once a poll. NFRAME spends every wait in DFRAME
-; instead, redrawing out of the text rows the composer built and the dice
-; pointers the last roll staged -- the reply window is not repainted until the
-; READ, so what is on screen stays true right up to the moment it changes.
-;
-; And that is why THE ART MUST BE AT FZART HERE TOO: DPTRn's high byte was
-; written by a DINIT this bank has never run.
+; IT KEEPS THE PICTURE UP, though it composes nothing. A transaction is
+; several socket round trips and the transport's wait for ACKSEQ is a spin
+; loop; spun blind, the picture stops for the duration and the set sees a
+; flash once a poll. NFRAME spends every wait in DFRAME instead, and the
+; cartridge's kernel draws the rows it already has -- the reply window is not
+; repainted until the READ, so what is on screen stays true right up to the
+; moment it changes.
 
         CPU     6502
         INCLUDE "vcs.inc"
@@ -22,8 +19,6 @@
         INCLUDE "fzdefs.inc"
         INCLUDE "../build/tail.inc"
 FZBANK  EQU     BANKNET
-FZHASDIC EQU    1
-FZHASINP EQU    1               ; unused now: disp.inc scans unconditionally
 FZHASUI EQU     0               ; the edges and the shadow are the COMPOSER's:
 FZHASSCR EQU    0               ;   it has to react to them anyway, and this
                                 ;   bank had no room for them at all
@@ -34,14 +29,17 @@ FZHASRPL EQU    0
 FZHASED EQU     0
 FZHASDEC EQU    0
 FZHASNET EQU    1
-FZHASHUD EQU    0
+FZHASHL EQU     0
 FZHASCUE EQU    0               ; this bank starts cues
 ; The sound is STEPPED here though never started: a cue begun just before the
 ; switch would otherwise hold its note through the whole transaction.
 
         ORG     $1000
 
-NENTRY: lda     FZENT
+; Entered from another bank's hook, or between frames: DFRUN finishes or
+; draws the frame in hand either way.
+NENTRY: jsr     DFRUN
+        lda     FZENT
         cmp     #ENTABLE
         beq     NTAB
         cmp     #ENLEAVE
@@ -52,7 +50,6 @@ NENTRY: lda     FZENT
 ; A STAGED ACTION REPLACES /state RATHER THAN PRECEDING IT. Every endpoint
 ; returns the same blob, so the roll or the score IS the next state and there
 ; is never a second round trip.
-        jsr     DFRAME2         ; finish the frame the game bank's hook left
         lda     FZREQ2
         bne     NF1
         lda     #RQSTATE
@@ -62,8 +59,8 @@ NF1:    ldx     #0
         cmp     #FNEOK
         bne     NFAIL
         jsr     NGOOD
-        lda     #ENEDGE         ; the edges first, then the card, then the
-        sta     FZENT           ;   chrome, then back to the game bank
+        lda     #ENEDGE         ; the edges first, then the rows, then back
+        sta     FZENT           ;   to the game bank
         lda     #BANKEDG
         jmp     FZGOTO
 
@@ -123,8 +120,8 @@ NG1:    cmp     #CLOVER
         beq     NG1A
 ; ON YOUR OWN TURN a poll buys nothing -- the clock is counted locally, time-up
 ; forces one, and every move sends its own request -- and it costs the player
-; the controls for twenty-odd frames while the net, edge, card and chrome banks
-; run. A spectator is never "up", whatever the index says.
+; the controls for twenty-odd frames while the net, edge and row banks run. A
+; spectator is never "up", whatever the index says.
         lda     FNRPLY+GOACTPL
         bne     NG2
         lda     FNRPLY+GOVIEW
@@ -145,16 +142,6 @@ APPVBL: jmp     SNDSTEP
         INCLUDE "net.inc"
         INCLUDE "url.inc"
         INCLUDE "sound.inc"
-        INCLUDE "disp.inc"
-
-        IF      * > FZART
-        ERROR   "fznet: code overflows into the reserved top page"
-        ENDIF
-
-        INCLUDE "diceart.inc"
-
-        ORG     FZBGTA
-FZBGT:  DB      CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG
-        DB      CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG
+        INCLUDE "fzdisp36.inc"
 
         END

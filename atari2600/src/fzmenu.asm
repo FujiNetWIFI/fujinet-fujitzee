@@ -16,8 +16,6 @@
         INCLUDE "fzdefs.inc"
         INCLUDE "../build/tail.inc"
 FZBANK  EQU     BANKMNU
-FZHASDIC EQU    0
-FZHASINP EQU    1               ; unused now: disp.inc scans unconditionally
 FZHASUI EQU     0
 FZHASSCR EQU    0
 FZHASPICK EQU   0
@@ -27,85 +25,81 @@ FZHASRPL EQU    0
 FZHASED EQU     0
 FZHASDEC EQU    0
 FZHASNET EQU    0
-FZHASHUD EQU    0
+FZHASHL EQU     1               ; the selection bar
 FZHASCUE EQU    1               ; this bank starts cues
 SNDLAST EQU     SN_SEL
 
 NITEMS  EQU     3
-RITEM0  EQU     6
-RHELP0  EQU     4
+RITEM0  EQU     4               ; the items: rows 4, 6 and 8
+RHELP0  EQU     2               ; the help: rows 2-12
 
         ORG     $1000
 
-UENTRY: lda     #0
+; Entered from the game bank's hook: finish that frame, then draw.
+UENTRY: jsr     DFRUN
+        lda     #0
         sta     FZSEL
-        sta     FZCMOD          ; 0 = the menu, 1 = the help pages
-        jsr     DINIT
-        jsr     FNCLS
+        sta     FZCMOD          ; 0 = the menu, 1 = the help page
         jsr     UDRAW
-        jmp     DFRESH
+        jmp     DLOOP
 
-UDRAW:  lda     FZCMOD
-        bne     UHELP
-        lda     #RSTAT
-        jsr     FNROWA
+; UDRAW -- the whole menu, with the bar on the item. Moving the bar after this
+; redraws nothing.
+UDRAW:  lda     #CWHITE
+        sta     FZINK
+        jsr     FNCLS
+        lda     #RTRAY
         ldx     #SMENUT&$FF
         ldy     #SMENUT>>8
-        jsr     FNSTRP
-        jsr     FNENDW
+        jsr     FNSROW
         lda     #0
         sta     FZCIX
 UDR1:   lda     FZCIX
         asl     a
-        clc
-        adc     #RITEM0
-        jsr     FNROWA
-        lda     FZCIX
-        cmp     FZSEL
-        bne     UDR2
-        lda     #'>'
-        bne     UDR3
-UDR2:   lda     #' '
-UDR3:   jsr     FNCHR
-        lda     FZCIX
-        asl     a
         tax
         lda     UITEMS+0,x
-        sta     FNPTRL
-        lda     UITEMS+1,x
-        sta     FNPTRH
-        jsr     FNSTRA
-        jsr     FNENDW
+        ldy     UITEMS+1,x
+        tax
+        lda     FZCIX
+        asl     a
+        clc
+        adc     #RITEM0
+        jsr     FNSROW
         inc     FZCIX
         lda     FZCIX
         cmp     #NITEMS
         bne     UDR1
-        rts
+; USEL -- the bar on item FZSEL.
+USEL:   lda     FZSEL
+        asl     a
+        clc
+        adc     #RITEM0
+        sta     FZHL
+        lda     #CCURSOR
+        sta     FZHLC
+        jmp     HLSYNC
 
-; The help. Two screens would need a second page of text this bank has room
-; for but the screen has not: nine rows of twelve is 108 characters, and the
-; rules of a dice game that the scorecard does not already show fit in that.
-UHELP:  lda     #RSTAT
-        jsr     FNROWA
+; UHELP -- the help page, which any press closes.
+UHELP:  lda     #$FF            ; no bar on the help
+        sta     FZHL
+        jsr     HLSYNC
+        jsr     FNCLS
+        lda     #RTRAY
         ldx     #SHELPT&$FF
         ldy     #SHELPT>>8
-        jsr     FNSTRP
-        jsr     FNENDW
+        jsr     FNSROW
         lda     #0
         sta     FZCIX
 UHL1:   lda     FZCIX
-        clc
-        adc     #RHELP0
-        jsr     FNROWA
-        lda     FZCIX
         asl     a
         tax
         lda     UHELPL+0,x
-        sta     FNPTRL
-        lda     UHELPL+1,x
-        sta     FNPTRH
-        jsr     FNSTRA
-        jsr     FNENDW
+        ldy     UHELPL+1,x
+        tax
+        lda     FZCIX
+        clc
+        adc     #RHELP0
+        jsr     FNSROW
         inc     FZCIX
         lda     FZCIX
         cmp     #NHELPL
@@ -128,7 +122,9 @@ APPVBL: jsr     SNDSTEP
         beq     UAR
         lda     #0
         sta     FZCMOD
-        jmp     UARD
+        lda     #SN_CLICK
+        jsr     SNDCUE
+        jmp     UDRAW
 UA0:    lda     FZTMP
         and     #IN_UP
         beq     UA1
@@ -158,19 +154,23 @@ UA2:    lda     FZTMP
 UAR:    rts
 UARD:   lda     #SN_CLICK
         jsr     SNDCUE
-        jmp     UDRAW
+        jmp     USEL
 
 UAHELP: lda     #1
         sta     FZCMOD
-        jsr     FNCLS
-        jmp     UARD
+        lda     #SN_CLICK
+        jsr     SNDCUE
+        jmp     UHELP
 
 ; Resuming is a full recompose, because the menu has overwritten every row
-; the game was using -- the text planes survive a bank switch, so a screen
-; that simply switched back would show the menu under the card.
+; the game was using -- the rows are the cartridge's and survive a bank
+; switch, so a screen that simply switched back would show the menu under the
+; card. The bar comes off first: the card's cursor is the edge bank's to
+; place.
 UARES:  lda     #SN_SEL
         jsr     SNDCUE
-        lda     #$FF            ; force the composer's full-clear path
+        jsr     UHLOFF
+        lda     #$FF            ; force the edge bank's full-clear path
         sta     FZPRVCL
         lda     #ENEDGE
         sta     FZENT
@@ -179,10 +179,15 @@ UARES:  lda     #SN_SEL
 
 ULEAVE: lda     #SN_SEL
         jsr     SNDCUE
+        jsr     UHLOFF
         lda     #ENCLRK         ; the lobby's server key first, or a reboot
         sta     FZENT           ;   would sit us back down at this table
         lda     #BANKNAM
         jmp     FZGOTO
+
+UHLOFF: lda     #$FF
+        sta     FZHL
+        jmp     HLSYNC
 
 SMENUT: DB      "MENU",0
 SHELPT: DB      "HOW TO PLAY",0
@@ -191,28 +196,22 @@ SRESUME: DB     "RESUME",0
 SHELPI: DB      "HOW TO PLAY",0
 SLEAVE: DB      "LEAVE TABLE",0
 
-NHELPL  EQU     9
-UHELPL: DW      SH0,SH1,SH2,SH3,SH4,SH5,SH6,SH7,SH8
-SH0:    DB      "ROLL UP TO",0
-SH1:    DB      "3 TIMES.",0
-SH2:    DB      "FIRE HOLDS",0
-SH3:    DB      "A DIE.",0
-SH4:    DB      "UP GOES TO",0
-SH5:    DB      "THE CARD.",0
-SH6:    DB      "GREEN=WHAT",0
-SH7:    DB      "IT SCORES.",0
-SH8:    DB      "L.DIFF=STBY",0
+NHELPL  EQU     11
+UHELPL: DW      SH0,SH1,SH2,SH3,SH4,SH5,SH6,SH7,SH8,SH9,SH10
+SH0:    DB      "ROLL THE DICE UP TO THREE TIMES,",0
+SH1:    DB      "THEN SCORE THEM IN ONE ROW OF THE",0
+SH2:    DB      "CARD. THIRTEEN ROUNDS, ONE A TURN.",0
+SH3:    DB      0
+SH4:    DB      "LEFT AND RIGHT PICK A DIE OR ROLL.",0
+SH5:    DB      "FIRE HOLDS THAT DIE, OR ROLLS.",0
+SH6:    DB      "UP GOES TO THE CARD, AND FIRE",0
+SH7:    DB      "SCORES THE ROW UNDER THE BAR.",0
+SH8:    DB      0
+SH9:    DB      "A GREEN ROW SAYS WHAT IT SCORES.",0
+SH10:   DB      "RESET ASKS THE SERVER NOW.",0
 
         INCLUDE "fzlib.inc"
         INCLUDE "sound.inc"
-        INCLUDE "disp.inc"
-
-        IF      * > FZART
-        ERROR   "fzmenu: code overflows into the reserved top page"
-        ENDIF
-
-        ORG     FZBGTA
-FZBGT:  DB      CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG
-        DB      CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG
+        INCLUDE "fzdisp36.inc"
 
         END

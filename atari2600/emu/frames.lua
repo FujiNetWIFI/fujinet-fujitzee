@@ -8,7 +8,10 @@
 -- picture -- a poll that blanked, a recompose that overran, a kernel line
 -- that silently took two.
 --
---   DRIVE_LUA=emu/drive.lua ./run.sh battleship frames
+--   DRIVE_LUA=emu/drive.lua ./run.sh fujitzee frames
+--
+-- The bank in a report is the CONSOLE's (K36.bank()): $1F0E names the
+-- kernel's bank while the picture is drawn.
 --
 -- Without DRIVE_LUA it boots and sits wherever it lands.
 if os.getenv("DRIVE_LUA") then dofile(os.getenv("DRIVE_LUA")) end
@@ -28,11 +31,13 @@ local function report()
     print(string.format("FRAMES: %d of %d were not 262 lines", bad, n))
 end
 
+local K36 = dofile((os.getenv("A2600_EMU") or ".") .. "/k36.lua")
 local sp = manager.machine.devices[":maincpu"].spaces["program"]
+K36.bank()                                      -- install the bank tap now
 _G._frames = sp:install_write_tap(0x00, 0x00, "vsync", function(off, data, mask)
     if (data & 0x02) == 0 then return end          -- VSYNC going ON only
     local t = manager.machine.time:as_double()
-    local bank = sp:readv_u8(0x1F0E)
+    local bank = K36.bank()
     if last then
         local gap = t - last
         n = n + 1

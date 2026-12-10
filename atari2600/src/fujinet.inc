@@ -9,9 +9,9 @@
 ; TRIMMED against battleship's copy: the FUJI device's file, directory and
 ; boot commands are gone (this program mounts nothing and boots nothing), and
 ; so are the PLAYFIELD transforms -- Fujitzee has no board. What is left is
-; the transport, the text ports, the two text blits, the path buffers (where
-; the player name and the table id live, because console RAM cannot hold
-; them), the appkey commands and the input map.
+; the transport, the text ports, the 36-column kernel's blits, the path
+; buffers (where the player name and the table id live, because console RAM
+; cannot hold them), the appkey commands and the input map.
 ;
 ; EQUATES ONLY. This file is included BEFORE the ORG; the code half is
 ; fzlib.inc and goes inside it. Including the code half early instead
@@ -19,6 +19,9 @@
 ; `20 00 00` -- which assembles cleanly and fails at run time.
 
 ; ---------------- cart -> console, painted ----------------
+; FNTEXT, FNTCOL, FNTROW and FNTCLH are the OLD 12-column kernel's text
+; planes. This client draws on the 36-column kernel (K36* below) and reads
+; none of them; checkdefs.py's shared table is what every client mirrors.
 FNTEXT  EQU     $1800           ; six 128-byte text planes
 FNRPLY  EQU     $1B00           ; the reply window, 512 bytes
 FNACKS  EQU     $1F00           ; echoes SEQ when the reply is ready
@@ -38,16 +41,17 @@ FNMAG0  EQU     $1F09           ; 'F'
 FNMAG1  EQU     $1F0A           ; 'N'
 FNPVER  EQU     $1F0B
 FNSECH  EQU     $1F0C           ; slice echo, published last after a repaint
-FNBTXG  EQU     $1F0D           ; last text row rendered, plus a toggle
+FNBTXG  EQU     $1F0D           ; last text row taken, and bit 7 flips each
+                                ;   time: FNENDR waits for the flip
 FNBBNK  EQU     $1F0E           ; the live bank
 FNBFLG  EQU     $1F0F           ; bit0 armed, bit1 claim honoured
 FNPLNL  EQU     $1F17           ; path buffer length, little-endian
 FNPLNH  EQU     $1F18
-; Bumped after every blit has actually landed on the planes. A blit is a
-; single-slot request the bus core hands to the cartridge's other core --
-; there is no queue -- so a client that fires the next one before this has
-; run loses this one on hardware and notices nothing in emulation, where the
-; blit is done inside the store. FNBLIT in fzlib.inc polls it.
+; Bumped after every blit has actually been done. A blit is a single-slot
+; request the bus core hands to the cartridge's other core -- there is no
+; queue -- so a client that fires the next one before this has run loses this
+; one on hardware and notices nothing in emulation, where the blit is done
+; inside the store. FNBLIT in fzlib.inc polls it.
 FNBGEN  EQU     $1F19
 
 ; ---------------- console -> cart, write-only ----------------
@@ -74,8 +78,8 @@ FR_BLCK EQU     $11             ; arm the ROM swap -- unused here, see above
 ; One-shot operations, in the bit7-set half of the control page.
 FH_BANK EQU     $80
 FH_TROW EQU     $F0             ; data = row: begin composing it
-FH_TCHR EQU     $F1             ; data = char: append (saturates at 12)
-FH_TEND EQU     $F2             ; data = attribute (0): render the row
+FH_TCHR EQU     $F1             ; data = char: append (saturates at 36)
+FH_TEND EQU     $F2             ; data = the row's text colour (0 keeps it)
 FH_PATHC EQU    $F3             ; data = char: append to the path buffer
 FH_PATHO EQU    $F4             ; data = FP_*: act on the path buffer
 FH_ARM1 EQU     $FC
@@ -86,9 +90,9 @@ FNAM1   EQU     $B5             ; the arming pair
 FNAM2   EQU     $4A
 FNBLKM  EQU     $B5             ; the bootlock magic -- unused here
 
-FNTCOL  EQU     12              ; text columns
-FNTROW  EQU     21              ; text rows
-FNTCLH  EQU     6               ; scanlines per cell: 5 of ink, 1 of leading
+FNTCOL  EQU     12              ; the OLD kernel's text columns
+FNTROW  EQU     21              ; ...rows
+FNTCLH  EQU     6               ; ...and scanlines per cell
 
 ; Path buffer ops. FOUR buffers, and they SURVIVE A CONSOLE RESET -- there is
 ; no reset line on this connector -- so a cold start must empty all four and
@@ -111,8 +115,8 @@ FNTAIL  EQU     $1F20
 
 ; ---------------- the blit port ----------------
 ; Six stores move a screenful of bytes the console has neither the RAM nor the
-; raster time to move itself. Fujitzee uses three of the transforms; the
-; playfield ones battleship grew are not included here.
+; raster time to move itself. The playfield transforms battleship grew are
+; not included here.
 FH_BSL  EQU     $F5             ; source offset into the reply, low
 FH_BSH  EQU     $F6             ; ...high
 FH_BDL  EQU     $F7             ; destination, low (a text ROW, or a cell)
@@ -124,6 +128,30 @@ FB_TEXT EQU     1               ; cnt ASCII bytes of the reply -> text row dst
 FB_PATH EQU     7               ; cnt chars of the path buffer -> text row dst
 FB_TCELL EQU    8               ; ONE character (low byte of src) into ONE
                                 ;   cell, dst = row * FNTCOL + col
+
+; ---------------- the 36-column kernel ----------------
+; The cartridge writes Omegamatrix's 36-character kernel as code, with the
+; glyphs as its operands, and serves it as banks K36BK0 up. FB_K36 with src 1
+; turns it on; text rows then go to it. FB_K36BG sets a row's background, or
+; the bar's (dst = K36BAR). FB_K36GLY loads this client's own glyphs -- the
+; dice -- from its ROM (src = the table, dst = bank << 8 | first code, cnt =
+; how many): 12 bytes each, a 7-pixel layer over a column pair, which draws
+; the XOR of its two columns' layers.
+;
+; THE CARTRIDGE PUTS ITS OWN BAR on the lowest row from 2 down with a '>' in
+; column 0. This client never writes one there: its highlight is a row
+; background it sets itself (HLSYNC in fzlib.inc), which works on every row.
+FB_K36  EQU     20              ; src low byte 1 on; src high byte a band row
+FB_K36BG EQU    21              ; dst = row or K36BAR, cnt = colour
+FB_K36GLY EQU   22              ; src = table, dst = bank << 8 | code, cnt = n
+K36USER EQU     $80             ; the first code a client may load
+K36GLEN EQU     12              ; bytes a glyph
+K36COL  EQU     36
+K36ROW  EQU     14
+K36BK0  EQU     $10             ; the even frame's first bank
+K36NBK  EQU     7               ; banks a frame
+K36BACK EQU     $17FD           ; where this bank gets the frame back
+K36BAR  EQU     $FF
 
 ; ---------------- error codes ----------------
 FNEOK   EQU     0
@@ -142,7 +170,6 @@ FNNPR   EQU     $88
 FNTMO   EQU     $89             ; timeout in ~0.6s quanta
 FNPTRL  EQU     $8A
 FNPTRH  EQU     $8B
-FNPCNT  EQU     $8C             ; bytes written into the current path payload
 INCUR   EQU     $A8             ; input, both halves
 INPREV  EQU     $A9
 
@@ -150,9 +177,9 @@ INPREV  EQU     $A9
 ; Joystick 0 in SWCHA bits 7-4 and the console switches in SWCHB, all active
 ; low, folded by INSCAN into one active-high byte.
 ;
-; IN_DIFF is this port's addition and it is a LEVEL, not an edge: the left
-; difficulty switch (SWCHB bit 6) selects the standings screen for as long as
-; it is up. $80 was the one free bit in the byte.
+; IN_DIFF is the left difficulty switch (SWCHB bit 6), a LEVEL and not an
+; edge. Nothing reads it now: the standings it used to select are on the
+; game screen itself.
 IN_UP   EQU     $01
 IN_DOWN EQU     $02
 IN_LEFT EQU     $04

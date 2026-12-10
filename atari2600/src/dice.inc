@@ -1,9 +1,11 @@
 ; dice.inc -- the tray: what the five dice are, and what is being done to them.
 ;
-; A die's whole state is the LOW BYTE of its kernel pointer -- held*DIEVAR +
-; face*DIEH -- so staging is the only place any of this is decided and the
-; kernel has no per-die test in it at all.
+; A die on screen is one glyph code (fzdefs.inc GLDIE, GLHELD, GLBLANK) in
+; row 0, which the game bank's TRAYROW writes. The edge bank decides what the
+; dice ARE when a reply lands -- KEEPSYN, ROLLANM -- and the game bank draws
+; them, and animates them, from that.
 
+        IF      FZHASUI
 ; ---------------------------------------------------------------------------
 ; KEEPSYN -- restage FZKEEP from the wire's echo.
 ;
@@ -38,61 +40,6 @@ KSY3:   lda     #(1<<NDICE)-1   ; roll everything
         sta     FZKEEP
         rts
 
-; ---------------------------------------------------------------------------
-; DSTAGE -- the five kernel pointers, from the wire's dice and FZKEEP.
-;
-; The high byte is FZART's page. It is written HERE and not once at startup
-; because a bank switch does not disturb zero page but a cold entry does, and
-; this runs on every compose either way.
-DSTAGE: ldy     #NDICE-1
-DSTG1:  tya
-        asl     a
-        tax                     ; X = die*2, the pointer pair's offset
-        lda     FNRPLY+GODICE,y
-        sec
-        sbc     #'1'            ; ascii '1'-'6' -> 0-5
-        bcc     DSTG2           ; NUL at turn start: show a one
-        cmp     #6
-        bcc     DSTG3
-DSTG2:  lda     #0
-DSTG3:  jsr     DFACE
-        lda     BITTAB,y
-        and     FZKEEP
-        bne     DSTG4           ; set = in flight = the ordinary art
-        lda     FZIDX
-        clc
-        adc     #DIEVAR
-        jmp     DSTG5
-DSTG4:  lda     FZIDX
-DSTG5:  sta     DPTR0,x
-        lda     #FZART>>8
-        sta     DPTR0+1,x
-        dey
-        bpl     DSTG1
-        rts
-
-; DFACE -- FZIDX = the LOW BYTE of face A's pointer: FZART + face*DIEH.
-;
-; A multiply by twelve, as a shift and an add, because this machine has no
-; multiply and a table would cost more than this does.
-;
-; THE BASE IS ADDED HERE, ONCE. It was left out while the art happened to be
-; page-aligned, so the offset and the low byte were the same number; moving
-; the art off a page boundary turned every die into a pointer thirty bytes
-; below it, and the tray came up empty. The held variant adds DIEVAR on top,
-; and $50 + 60 + 72 is 224, so none of it can carry out of the page.
-DFACE:  asl     a               ; f*2
-        asl     a               ; f*4
-        sta     FZIDX
-        asl     a               ; f*8
-        clc
-        adc     FZIDX           ; f*12
-        clc
-        adc     #FZART&$FF
-        sta     FZIDX
-        rts
-
-; ---------------------------------------------------------------------------
 ; ROLLANM -- arm the roll animation.
 ;
 ; Armed on the ROLL EDGE, which is a DECREASE in rollsLeft: a fresh turn
@@ -100,53 +47,29 @@ DFACE:  asl     a               ; f*2
 ROLLANM: lda   #ANMFRM
         sta     FZANM
         rts
+        ENDIF
 
-; ANMTICK -- one frame of it, from the vblank hook.
+        IF      FZBANK=BANKGAM
+; ---------------------------------------------------------------------------
+; ANMTICK -- one frame of the roll animation, from the vblank hook.
 ;
 ; Arcadia's version is a blocking loop of eight flickers with a tone each. On
 ; this console there is no frame to block in: the display loop IS the program,
-; so the animation is a countdown the hook steps and the kernel simply draws
-; whatever the pointers currently say.
-;
-; ONLY THE DICE THE WIRE SAYS MOVED ARE SHAKEN, and the wire is asked directly
-; rather than through FZKEEP -- keepRoll names exactly the dice this roll was
-; made with, for everybody's rolls and not just ours, which is what makes an
-; opponent's roll animate correctly.
+; so the animation is a countdown the hook steps, and every ANMSTEP frames the
+; tray is redrawn with new faces on the dice in flight. The last frame redraws
+; it with the truth.
 ANMTICK: lda   FZANM
-        beq     ANMS4
+        beq     ANMT9
         dec     FZANM
-        bne     ANMS0
-        jmp     DSTAGE          ; the last frame: put the truth back
-ANMS0:  lda     FZANM
-        ; every ANMSTEP frames, not every frame: eight flickers, not
-        ; twenty-four, or the dice are a grey blur
-ANMS1:  sec
-ANMS1A: sbc     #ANMSTEP
-        bcs     ANMS1A
+        beq     ANMT8           ; the last frame: put the truth back
+ANMT1:  sec                     ; every ANMSTEP frames, not every frame:
+        sbc     #ANMSTEP        ;   eight flickers, not twenty-four, or the
+        bcs     ANMT1           ;   dice are a grey blur
         adc     #ANMSTEP
-        bne     ANMS4           ; not on a step boundary
-        ldy     #NDICE-1
-ANMS2:  lda     FNRPLY+GOKEEP,y
-        cmp     #'1'
-        beq     ANMS3
-        cmp     #0              ; a fresh turn: everything is in flight
-        bne     ANMS5
-ANMS3:  tya
-        asl     a
-        tax
-        jsr     DRAND
-        and     #7
-        cmp     #6
-        bcc     ANMS6
-        and     #3
-ANMS6:  jsr     DFACE
-        lda     FZIDX           ; a die in flight is never drawn held
-        sta     DPTR0,x
-        lda     #FZART>>8
-        sta     DPTR0+1,x
-ANMS5:  dey
-        bpl     ANMS2
-ANMS4:  rts
+        bne     ANMT9           ; not on a step boundary
+ANMT8:  sta     FZTRAYD         ; A is nonzero on a step, zero on the last
+        inc     FZTRAYD         ;   frame: either way, redraw
+ANMT9:  rts
 
 ; DRAND -- a 16-bit LFSR. Seeded from the frame counter at the first roll, so
 ; two consoles watching the same table do not rattle in step.
@@ -168,63 +91,170 @@ DRND1:  lda     FZRSD0
 DRND2:  lda     FZRSD0
         rts
 
-        IF      FZHASHUD
 ; ---------------------------------------------------------------------------
-; DICEHUD -- the two rows under the tray: the hold markers and the ROLL tile.
+; TRAYROW -- row 0.
 ;
-; The markers are what carry the held state where colour cannot: in a
-; 48-pixel six-copy span COLUP0 paints dice 0, 2 and 4 and COLUP1 dice 1 and
-; 3, so there is no per-die colour on this machine at all. Die i sits over
-; text columns 2i and 2i+1 -- that is what NUSIZ1's two copies buy -- so a
-; marker under it is just those two cells.
-DICEHUD: lda   #RHOLD
+; In play, fifteen columns of chrome and then the five dice:
+;
+;   col  0      space
+;   col  1      '[' when the cursor is on ROLL
+;   cols 2-5    ROLL
+;   col  6      ']' when the cursor is on ROLL
+;   cols 8-9    X and the rolls left
+;   cols 11-14  the clock, m:ss
+;   col  15+4i  '[' when the cursor is on die i
+;   col  16+4i  die i, a glyph over the pair 16+4i / 17+4i
+;   col  18+4i  ']' when the cursor is on die i
+;
+; so the pair after die i holds its ']' and die i+1's '[' at once: they are
+; layers on opposite sides of the pair, and the cartridge draws the two as one.
+;
+; Anywhere else, the server's name. Ink is white, so FZINK is set here: a
+; row's ink goes out with the row.
+TRAYROW: lda   #0
+        sta     FZTRAYD
+        lda     #CWHITE
+        sta     FZINK
+        lda     #RTRAY
         jsr     FNROWA
-        ldy     #0
-DHUD1:  lda     BITTAB,y
-        and     FZKEEP
-        bne     DHUD2           ; in flight: no marker
-        lda     #'='
-        jsr     FNCHR
-        lda     #'='
-        jsr     FNCHR
-        jmp     DHUD3
-DHUD2:  lda     #2
-        jsr     FNSPC
-DHUD3:  iny
-        cpy     #NDICE
-        bne     DHUD1
-        lda     #FNTCOL-2*NDICE
-        jsr     FNSPC
-        jsr     FNENDW
-
-        lda     #RROLL
-        jsr     FNROWA
-        lda     FZUIMD          ; the cursor marker: the ROLL tile is where a
-        bne     DHUD4           ;   turn starts, because rolling is always the
-        lda     FZDCUR          ;   first move
-        cmp     #NDICE
-        bne     DHUD4
-        lda     FZMYTRN
-        beq     DHUD4
-        lda     #'>'
-        bne     DHUD5
-DHUD4:  lda     #' '
-DHUD5:  jsr     FNCHR
-        ldx     #UROLLT&$FF
-        ldy     #UROLLT>>8
+        lda     #' '
+        sta     FNRSEL+FH_TCHR
+        lda     FZCLS
+        cmp     #CLPLAY
+        beq     TRP
+        cmp     #CLOVER
+        bne     TRN1
+        ldx     #SGOVER&$FF
+        ldy     #SGOVER>>8
         jsr     FNSTRP
-        lda     #5
-        jsr     FNSPC
+TRN1:   ldx     #GOSRVNM
+        ldy     #20
+        jsr     FNRPLA
+        jmp     FNENDR
+
+TRP:    ldx     #NDICE          ; the ROLL tile is cursor stop NDICE
+        jsr     TRLB
+        ldx     #0
+TRP1:   lda     SROLL,x
+        sta     FNRSEL+FH_TCHR
+        inx
+        cpx     #4
+        bne     TRP1
+        ldx     #NDICE
+        jsr     TRRB
+        lda     #' '
+        sta     FNRSEL+FH_TCHR
         lda     #'X'
-        jsr     FNCHR
+        sta     FNRSEL+FH_TCHR
         lda     FZRLEFT
         cmp     #10
-        bcc     DHUD6
+        bcc     TRP2
         lda     #9
-DHUD6:  clc
-        adc     #'0'
-        jsr     FNCHR
-        jmp     FNENDW
+TRP2:   ora     #'0'
+        sta     FNRSEL+FH_TCHR
+        lda     #' '
+        sta     FNRSEL+FH_TCHR
+; The clock, m:ss. It is never more than 250 seconds, and the server sends
+; none for a bot: a zero is blank rather than a 0:00 that never moves.
+        lda     FZCLK
+        bne     TRC0
+        lda     #4
+        jsr     FNSPC
+        jmp     TRD0
+TRC0:   ldx     #'0'
+TRC1:   cmp     #60
+        bcc     TRC2
+        sbc     #60             ; carry is set
+        inx
+        bne     TRC1
+TRC2:   stx     FNRSEL+FH_TCHR
+        ldx     #':'
+        stx     FNRSEL+FH_TCHR
+        ldx     #'0'
+TRC3:   cmp     #10
+        bcc     TRC4
+        sbc     #10
+        inx
+        bne     TRC3
+TRC4:   stx     FNRSEL+FH_TCHR
+        ora     #'0'
+        sta     FNRSEL+FH_TCHR
 
-UROLLT: DB      "ROLL",0
+; The dice.
+TRD0:   ldx     #0
+TRD1:   stx     FZIDX
+        jsr     TRLB
+        ldx     FZIDX
+        jsr     TRFACE
+        sta     FNRSEL+FH_TCHR
+        lda     #' '
+        sta     FNRSEL+FH_TCHR
+        ldx     FZIDX
+        jsr     TRRB
+        ldx     FZIDX
+        inx
+        cpx     #NDICE
+        bne     TRD1
+        jmp     FNENDR
+
+; TRLB / TRRB -- append the cursor's '[' or ']' if it is on stop X, else a
+; space. The cursor is shown only on the tray, on your own turn.
+TRLB:   lda     #GLLB
+        bne     TRB1            ; always
+TRRB:   lda     #GLRB
+TRB1:   cpx     FZDCUR
+        bne     TRB2
+        ldx     FZMYTRN
+        beq     TRB2
+        ldx     FZUIMD
+        bne     TRB2
+        ldx     FNRPLY+GOVIEW   ; a spectator has no cursor
+        beq     TRB3
+TRB2:   lda     #' '
+TRB3:   sta     FNRSEL+FH_TCHR
+        rts
+
+; TRFACE -- A = the glyph for die X.
+;
+; While the animation runs, a die the wire says is in flight shows a random
+; face. keepRoll names exactly the dice the last roll was made with, for
+; everybody's rolls and not just ours, which is what makes an opponent's roll
+; animate as well. A NUL there is a fresh turn: everything is in flight.
+TRFACE: lda     FZANM
+        beq     TRF2
+        lda     FNRPLY+GOKEEP,x
+        beq     TRF1
+        cmp     #'1'
+        bne     TRF2
+TRF1:   jsr     DRAND
+        and     #7
+        cmp     #6
+        bcc     TRF0
+        and     #3
+TRF0:   clc
+        adc     #GLDIE
+        rts
+TRF2:   lda     FNRPLY+GODICE,x
+        sec
+        sbc     #'1'            ; ascii '1'-'6' -> 0-5
+        bcc     TRF4            ; NUL at turn start: not rolled yet
+        cmp     #6
+        bcs     TRF4
+        tay
+        lda     BITTAB,x
+        and     FZKEEP
+        bne     TRF3            ; set = in flight = solid
+        tya
+        clc
+        adc     #GLHELD
+        rts
+TRF3:   tya
+        clc
+        adc     #GLDIE
+        rts
+TRF4:   lda     #GLBLANK
+        rts
+
+SROLL:  DB      "ROLL"
+SGOVER: DB      "GAME OVER   ",0
         ENDIF

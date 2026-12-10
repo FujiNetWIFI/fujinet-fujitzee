@@ -4,11 +4,13 @@
 -- AUDV0 is tapped, so this reads what the TIA was actually told, not what the
 -- client thinks it did.
 --
---   needs fujinet-pc on 9995 with a username key file (see README) and the live
+--   needs fujinet-pc on 9995 with a username key file (see README) and a
 --   server; run with: ./run.sh fujitzee sound
-local BANK, ENT = 0x1F0E, 0xA5
+local K36 = dofile((os.getenv("A2600_EMU") or ".") .. "/k36.lua")
+local ENT = 0xA5
 local sp = manager.machine.devices[":maincpu"].spaces["program"]
 local function ram(a) return sp:readv_u8(a) end
+local function bankof() return K36.bank() end
 local fails = 0
 local function check(good, what)
     print((good and "PASS: " or "FAIL: ") .. what)
@@ -36,7 +38,7 @@ end
 local audv = 0
 _G._sndtap = sp:install_write_tap(0x19, 0x19, "audv0", function(o, d) audv = d & 0x0F end)
 
-local function in_list() return ram(BANK) == 0 and ram(ENT) == 1 end
+local function in_list() return bankof() == 0 and ram(ENT) == 1 end
 local function quiet(what)
     frames(40)
     check(audv == 0, what .. ": speaker off 40 frames after the press (AUDV0=" .. audv .. ")")
@@ -49,14 +51,14 @@ local function body()
     press("up") quiet("list, up")
     -- join, then LEAVE through the menu, and come back to the list
     press("fire")
-    wait(function() return ram(BANK) == 1 end, 3600, "the table")
+    wait(function() return bankof() == 1 end, 3600, "the table")
     frames(120)
     for _ = 1, 30 do
         press("sel")
-        if ram(BANK) == 3 then break end
+        if bankof() == 3 then break end
         frames(10)
     end
-    check(ram(BANK) == 3, "the menu opened")
+    check(bankof() == 3, "the menu opened")
     press("down", 2)
     press("fire")
     wait(function() return in_list() end, 3600, "the list after LEAVE")

@@ -1,5 +1,11 @@
-; fzgame.asm -- bank 1: the picture, the tray, the cursors, the edges and the
-; clock. The bank the program sits in whenever it is not talking or composing.
+; fzgame.asm -- bank 1: the tray, the cursors, the clock and the cues. The
+; bank the program sits in whenever it is not talking or composing.
+;
+; It owns ROW 0, the tray, outright: the dice, their holds and the cursor on
+; them, the rolls left and the clock are all made of things the player just
+; did or that tick here, so they are drawn here the frame they change. Rows
+; 1-13 are the composer's (bank 5), redrawn when a reply lands; the card
+; cursor is a row background (HLSYNC), so moving it redraws nothing.
 
         CPU     6502
         INCLUDE "vcs.inc"
@@ -7,57 +13,32 @@
         INCLUDE "fzdefs.inc"
         INCLUDE "../build/tail.inc"
 FZBANK  EQU     BANKGAM
-FZHASDIC EQU    1
-FZHASINP EQU    1               ; unused now: disp.inc scans unconditionally
-FZHASUI EQU     0               ; the shadow and the diff live in the NET bank,
-FZHASSCR EQU    0               ;   which has the reply fresh when it lands
-FZHASPICK EQU   1               ; ...but the cursor's auto-park is input
+FZHASUI EQU     0               ; the shadow and the diff are the edge bank's
+FZHASSCR EQU    0
+FZHASPICK EQU   1               ; the cursor's auto-park is input
 FZHASCLS EQU    0
-FZHASSTR EQU    0
-FZHASRPL EQU    0
+FZHASSTR EQU    1
+FZHASRPL EQU    1               ; the server's name on row 0
 FZHASED EQU     0
 FZHASDEC EQU    0
 FZHASNET EQU    0
-FZHASHUD EQU    0
+FZHASHL EQU     1               ; the card cursor and the bot reveal
 FZHASCUE EQU    1               ; this bank starts cues
 SNDLAST EQU     SN_BAD          ; this bank fires every cue there is
 
         ORG     $1000
 
-; The entry dispatch. FZENT says what the bank being entered should do, and a
-; bank reached through the trampoline never returns.
-GENTRY: lda     FZENT
-        cmp     #ENGRUN
-        beq     GERUN
-        cmp     #ENGNEXT
-        beq     GENEXT
-; ENGCOLD: a table was just joined, or the screen class changed under us.
-        jsr     DINIT
-        jsr     TURNRS
-        lda     INCUR           ; the switch as it is NOW: FZDIFF shares a cell
-        and     #IN_DIFF        ;   with the list index of the banks before us,
-        sta     FZDIFF          ;   and a stale one reads as a flip
-        lda     #$FF
-        sta     FZPRVAC
-        sta     FZPRVRL
-        sta     FZPRVPC
-        sta     FZPRVCL
-        jmp     DFRESH
-
-; Entered from another bank's vblank hook: the frame that switch interrupted
-; is still half drawn, so this bank finishes it. The RIOT timer does not care
-; which bank is mapped.
-GERUN:  jsr     DFRAME2
+; Entered from the composer's vblank hook (ENGRUN), or between frames after a
+; poll that failed (ENGNEXT). Either way DFRUN finishes or draws the frame in
+; hand, and the program runs from here.
+GENTRY: jsr     DFRUN
         jmp     DLOOP
-
-; Entered BETWEEN frames -- the overscan timer is already armed by whoever
-; called DFRAME2 last -- so this one must not arm it again.
-GENEXT: jmp     DLOOP
 
 ; ---------------------------------------------------------------------------
 ; APPVBL -- the per-frame hook, inside the vblank.
 APPVBL: jsr     SNDSTEP
         jsr     ANMTICK
+        jsr     HLSYNC
 ; Drain the latch DFRAME filled in. Not a scan: the scan already happened
 ; this frame, in this bank or in whichever one was mapped when the button
 ; actually went down.
@@ -66,17 +47,6 @@ APPVBL: jsr     SNDSTEP
         stx     FZILAT
         sta     FZINP
 
-; The left difficulty switch is a LEVEL. Flipping it swaps between the game
-; and the standings, and that is a screen CLASS change, so it goes through the
-; composer rather than being drawn here.
-        lda     INCUR
-        and     #IN_DIFF
-        cmp     FZDIFF
-        beq     GA1
-        sta     FZDIFF
-        jmp     GCLASS
-
-GA1:    lda     FZINP
         and     #IN_SEL
         beq     GA2
         lda     #ENMENU
@@ -110,10 +80,14 @@ GA3B:   lda     FZINP
         jsr     TURNIN
 
 GA4:    jsr     GCLOCK
+; The tray, when something on it moved. LAST, so a press this frame is in it.
+        lda     FZTRAYD
+        beq     GA5
+        jsr     TRAYROW
 ; The poll clock stops AT zero and the switch is taken here, INSIDE the
 ; vblank, so the network bank finishes this frame. The test comes before the
 ; decrement, or a due poll would wrap the clock to 255.
-        lda     FZREQ2
+GA5:    lda     FZREQ2
         bne     GAFETCH
         lda     FZPOLL
         beq     GAFETCH
@@ -122,13 +96,6 @@ GA4:    jsr     GCLOCK
 GAFETCH: lda    #ENFETCH
         sta     FZENT
         lda     #BANKNET
-        jmp     FZGOTO
-
-; GCLASS -- the screen class changed: recompose everything.
-GCLASS: jsr     GSETCLS
-        lda     #ENGAME
-        sta     FZENT
-        lda     #BANKCRD
         jmp     FZGOTO
 
 ; ---------------------------------------------------------------------------
@@ -146,6 +113,7 @@ GCLOCK: lda     FZMYTRN
         bne     GCL9
         lda     #60
         sta     FZTICK
+        sta     FZTRAYD         ; the tray shows it
         dec     FZCLK
         bne     GCL1
         lda     #0              ; time up: find out where the game went
@@ -163,24 +131,6 @@ GCL9:   rts
         INCLUDE "dice.inc"
         INCLUDE "turn.inc"
         INCLUDE "sound.inc"
-        INCLUDE "disp.inc"
-
-; THE CODE MUST STOP BEFORE THE RESERVED TOP PAGE. Without this the art's ORG
-; silently assembles on top of whatever ran past it, the listing reports a
-; bank that fits, and the dice draw the bank's own instructions.
-        IF      * > FZART
-        ERROR   "fzgame: code overflows into the reserved top page"
-        ENDIF
-
-        INCLUDE "diceart.inc"
-
-; The per-row background table. Twenty-two entries: the seam at the bottom of
-; row 20 programmes a row 21 that does not exist, and making that entry the
-; page colour hands over to the bottom band for free. It must not STRADDLE a
-; page -- the seam's indexed load has four cycles in hand and a page crossing
-; costs a fifth -- which $1790 and twenty-two bytes cannot do.
-        ORG     FZBGTA
-FZBGT:  DB      CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG
-        DB      CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG
+        INCLUDE "fzdisp36.inc"
 
         END
