@@ -1,14 +1,19 @@
--- drive.lua -- play a game against the live server, headless.
+-- drive.lua -- play a game against a server, headless.
 --
--- EVERY WAIT IS ON THE CLIENT'S OWN STATE -- the live bank at $1F0E and the
+-- EVERY WAIT IS ON THE CLIENT'S OWN STATE -- the console's bank and the
 -- zero-page cells -- and never on a frame number, so a slow socket round trip
 -- cannot flake the run. Inputs are edge-detected by the client, so every press
 -- is released again with frames in between.
+--
+-- THE CONSOLE'S BANK IS NOT $1F0E. While the cartridge's kernel draws, that
+-- byte names the kernel's bank; K36.bank() taps the bank select instead.
 local m = manager.machine.devices[":maincpu"].spaces["program"]
 local io_ = manager.machine.ioport.ports
 local function r(a) return m:readv_u8(a) end
+local K36 = dofile((os.getenv("A2600_EMU") or ".") .. "/k36.lua")
+local function bank() return K36.bank() end
 
-local Z = {bank=0x1F0E, ent=0xA5, err=0x9A, step=0x9B, rnd=0xAE, pc=0xAD,
+local ZPG = {ent=0xA5, err=0x9A, rnd=0xAE, pc=0xAD,
            act=0xAF, cls=0xA7, poll=0xA6, myturn=0xB0, rleft=0xB6,
            keep=0xB5, dcur=0xB3, uimd=0xB2, scur=0xB4, anm=0xC0,
            view=0xB1, revsl=0xBF, hl=0x9E, redrw=0xC5}
@@ -43,7 +48,6 @@ local KEY = {
     up   = "P1 Up",    down  = "P1 Down",
     left = "P1 Left",  right = "P1 Right",
     sel  = "Select Game", rst = "Reset Game",
-    diff = "Left Diff. Switch",
 }
 for k, n in pairs(KEY) do
     if not FIELDS[n] then error("drive: no ioport field " .. n) end
@@ -51,13 +55,13 @@ end
 
 script = {
     say("waiting for the table list"),
-    waitfor("lobby", function() return r(Z.bank) == 0 and r(Z.ent) == 1 end),
+    waitfor("lobby", function() return bank() == 0 and r(ZPG.ent) == 1 end),
     say("joining"),
     tap("fire"),
-    waitfor("a state", function() return r(Z.rnd) ~= 0 or r(Z.pc) ~= 0 end),
+    waitfor("a state", function() return r(ZPG.rnd) ~= 0 or r(ZPG.pc) ~= 0 end),
     say("ready up"),
     tap("fire"),
-    waitfor("play", function() return r(Z.rnd) >= 1 and r(Z.rnd) <= 13 end, 7200),
+    waitfor("play", function() return r(ZPG.rnd) >= 1 and r(ZPG.rnd) <= 13 end, 7200),
     say("in play"),
     {kind="play"},
 }
@@ -72,17 +76,17 @@ if os.getenv("DRIVE_NOPLAY") then script[#script] = nil end
 -- tested, and a driver that picked its own would not be testing it.
 local play = {rolls=0, scores=0, held=0, turn=-1, step=0}
 local function playstep()
-    local b = r(Z.bank)
-    if not (b == 0 or b == 1 or b == 3 or b == 4) then return nil end
-    if r(Z.myturn) == 0 then return nil end
-    if r(Z.anm) ~= 0 then return nil end          -- the dice are still rattling
+    local bnk = bank()
+    if not (bnk == 0 or bnk == 1 or bnk == 3 or bnk == 4) then return nil end
+    if r(ZPG.myturn) == 0 then return nil end
+    if r(ZPG.anm) ~= 0 then return nil end          -- the dice are still rattling
 
-    if r(Z.rleft) ~= 0 then
-        if r(Z.uimd) ~= 0 then return nil end
+    if r(ZPG.rleft) ~= 0 then
+        if r(ZPG.uimd) ~= 0 then return nil end
         -- On the SECOND roll of a turn, walk into the tray and keep a die
         -- before rolling again. That is the part a player actually does, and
         -- it is what exercises the cursor bar, the hold markers and the art.
-        if r(Z.rleft) == 2 and play.step < 3 then
+        if r(ZPG.rleft) == 2 and play.step < 3 then
             if play.step == 0 then play.step = 1; return "left" end
             if play.step == 1 then
                 play.step = 2; play.held = play.held + 1; return "fire"
@@ -95,14 +99,14 @@ local function playstep()
             play.linger, play.step = 0, 3
             return "right"
         end
-        if r(Z.dcur) == 5 then
+        if r(ZPG.dcur) == 5 then
             play.rolls = play.rolls + 1
             return "fire"
         end
         return "right"
     end
     play.step, play.linger = 0, 0
-    if r(Z.uimd) == 0 then return "up" end        -- cross to the card
+    if r(ZPG.uimd) == 0 then return "up" end        -- cross to the card
     play.scores = play.scores + 1
     return "fire"
 end
@@ -116,14 +120,12 @@ end
 local function dump(tag)
     print(string.format("%s bank=%d ent=%02X cls=%d rnd=%d pc=%d act=%02X "
         .. "my=%d rl=%d keep=%02X dcur=%d uimd=%d scur=%d view=%d rev=%02X "
-        .. "err=%02X/%02X poll=%d",
-        tag, r(Z.bank), r(Z.ent), r(Z.cls), r(Z.rnd), r(Z.pc), r(Z.act),
-        r(Z.myturn), r(Z.rleft), r(Z.keep), r(Z.dcur), r(Z.uimd), r(Z.scur),
-        r(Z.view), r(Z.revsl), r(Z.err), r(Z.step), r(Z.poll))
-        .. string.format(" rdy0=%04X req2=%02X dp=%02X%02X,%02X%02X,%02X%02X,%02X%02X,%02X%02X",
-            ready0(), r(0xC4),
-            r(0xC7), r(0xC6), r(0xC9), r(0xC8), r(0xCB), r(0xCA),
-            r(0xCD), r(0xCC), r(0xCF), r(0xCE)))
+        .. "hl=%02X err=%02X poll=%d",
+        tag, bank(), r(ZPG.ent), r(ZPG.cls), r(ZPG.rnd), r(ZPG.pc), r(ZPG.act),
+        r(ZPG.myturn), r(ZPG.rleft), r(ZPG.keep), r(ZPG.dcur), r(ZPG.uimd), r(ZPG.scur),
+        r(ZPG.view), r(ZPG.revsl), r(ZPG.hl), r(ZPG.err), r(ZPG.poll))
+        .. string.format(" rdy0=%04X req2=%02X tray |%s|",
+            ready0(), r(0xC4), K36.text(0)))
 end
 
 local SNAP_AT = tonumber(os.getenv("SNAP_AT") or "0")
@@ -157,12 +159,6 @@ end
 
 emu.register_frame_done(function()
     frames = frames + 1
-    -- MAME REMEMBERS SWITCH POSITIONS BETWEEN RUNS, in its own cfg, and
-    -- re-applies them after the machine starts -- so this has to be done on a
-    -- frame and not at load time. A run that left the left difficulty up made
-    -- the next one boot straight into the standings screen, where there is no
-    -- card and no turn, which looks exactly like a client that never joined.
-    if frames < 4 then FIELDS["Left Diff. Switch"]:set_value(0) end
     if SNAP_AT > 0 and frames == SNAP_AT then
         manager.machine.video:snapshot()
     end
@@ -174,28 +170,25 @@ emu.register_frame_done(function()
         print("-- " .. s.msg); dump("   "); si = si + 1; return
     end
     if s.kind == "tap" then
-        -- ONLY THE BANKS THAT SCAN INPUT SEE A PRESS: the lobby, the game,
-        -- the menu and the keyboard. The network and composer banks' hooks do
-        -- their own work and nothing else, so a press made while one of them
-        -- is mapped is simply not there when it is looked for. A player holds
-        -- a button for longer than a recompose takes; a driver taps for six
-        -- frames and would miss it every time.
-        local b = r(Z.bank)
-        if s.n == 0 and not (b == 0 or b == 1 or b == 3 or b == 4) then
+        -- Every bank LATCHES a press (DFRAME's scan), but only the lobby, the
+        -- game, the menu and the keyboard ACT on one. Pressing while one of
+        -- those is mapped keeps a tap's six frames from being drained by a
+        -- screen change it did not mean.
+        local bnk = bank()
+        if s.n == 0 and not (bnk == 0 or bnk == 1 or bnk == 3 or bnk == 4) then
             return
         end
         s.n = s.n + 1
         if s.n == 1 then
-            print(string.format("   press %s (bank %d)", s.name, r(Z.bank)))
+            print(string.format("   press %s (bank %d)", s.name, bank()))
             press(KEY[s.name], true)
         elseif s.n == 6 then press(KEY[s.name], false)
         elseif s.n > 6 then
             -- Wait for the RELEASE to be seen, not merely made. The client
-            -- edge-detects, and only the input-scanning banks update what it
-            -- compares against, so a release that falls entirely inside a
-            -- compose never happened as far as the next press is concerned.
-            local b = r(Z.bank)
-            if b == 0 or b == 1 or b == 3 or b == 4 then
+            -- edge-detects, so a release that is not seen means the next press
+            -- is not a new one.
+            local bnk = bank()
+            if bnk == 0 or bnk == 1 or bnk == 3 or bnk == 4 then
                 s.seen = (s.seen or 0) + 1
                 if s.seen >= 10 then si = si + 1 end
             end
@@ -211,10 +204,10 @@ emu.register_frame_done(function()
         end
         local want = playstep()
         if want then
-            print(string.format("   play %s (rl=%d dcur=%d mcur=%d keep=%02X "
-                .. "rolls=%d holds=%d scores=%d rnd=%d)", want, r(Z.rleft),
-                r(Z.dcur), r(0xD1), r(Z.keep), play.rolls, play.held,
-                play.scores, r(Z.rnd)))
+            print(string.format("   play %s (rl=%d dcur=%d keep=%02X "
+                .. "rolls=%d holds=%d scores=%d rnd=%d) tray |%s|", want,
+                r(ZPG.rleft), r(ZPG.dcur), r(ZPG.keep), play.rolls, play.held,
+                play.scores, r(ZPG.rnd), K36.text(0)))
             s.key = want
             s.hold = 24
             press(KEY[want], true)

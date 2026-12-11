@@ -51,16 +51,8 @@ GHDR:   lda     FNRPLY+GOPC
         sta     FZMYTRN
 GHDR9:  rts
 
-; GSETCLS -- the screen class, from the round and the difficulty switch.
-;
-; The standings are a CLASS and not an overlay: twenty-one rows cannot hold a
-; scorecard and a seat list at once, which is why the switch exists at all.
-GSETCLS: lda   FZDIFF
-        beq     GSC1
-        lda     #CLSTAND
-        sta     FZCLS
-        rts
-GSC1:   lda     FZRND
+; GSETCLS -- the screen class, from the round.
+GSETCLS: lda   FZRND
         bne     GSC2
         lda     #CLLOBBY
         sta     FZCLS
@@ -73,6 +65,17 @@ GSC2:   cmp     #RNOVER
 GSC3:   lda     #CLPLAY
         sta     FZCLS
         rts
+
+        IF      FZHASUI|FZHASSCR|FZHASPICK
+; ---------------------------------------------------------------------------
+; The card's rows and the wire's slots. Rows 1-13 are the thirteen categories
+; in the order a score pad lists them -- FUJITZEE above CHANCE -- which is not
+; quite the wire's: slots 6 and 7 are the upper total and bonus, and CHANCE is
+; 13 with FUJITZEE 14.
+ROWSLOT: DB     SCONES,1,2,3,4,SCSIXES
+        DB      SCSET3,SCSET4,SCHOUSE,SCSRUN,SCLRUN,SCFUJI,SCCHANC
+SLOTROW: DB     1,2,3,4,5,6,$FF,$FF,7,8,9,10,11,13,12,$FF
+        ENDIF
 
         IF      FZHASUI|FZHASSCR
 ; ---------------------------------------------------------------------------
@@ -133,48 +136,34 @@ RDSC1:  sec
         rts
 
 ; RUNTOT -- the pointed seat's live running total into FZNUM0/FZNUM1.
+; Clobbers X and Y, and nothing else: a seat row calls it between the name
+; and the number.
 ;
 ; Slots 6 to 14, NOT slot 15: the grand total is filled only at game over, so
 ; summing it would read $FFFF for the whole of play. Slot 6 is the upper total
 ; and slot 7 the bonus, both server-computed, so the upper six are already in
 ; the sum and adding them again would double them.
-; The accumulator is FZIDX/FZTMP and NOT FZTMP/FZTMP+1: FZTMP is $85 and
-; FZTMP+1 is FNDEV, the transport's device byte. Nothing here runs inside a
-; transaction, so it would have worked -- and it would have been a cell whose
-; two owners had no reason at all to expect each other.
 RUNTOT: lda     #0
-        sta     FZIDX
-        sta     FZTMP
-        ldx     #SCUPTOT
-RTOT1:  txa
-        pha
-        jsr     RDSCOR
-        bcs     RTOT2           ; unset: contributes nothing
-        lda     FZIDX
+        sta     FZNUM0
+        sta     FZNUM1
+        ldy     #PLSCORS+SCUPTOT*2
+RTOT1:  iny
+        lda     (FNPTRL),y      ; the high byte: $FF is unset or a spectator
+        cmp     #$FF
+        beq     RTOT2
+        tax
+        dey
+        lda     (FNPTRL),y
         clc
         adc     FZNUM0
-        sta     FZIDX
-        lda     FZTMP
-        adc     FZNUM1
-        sta     FZTMP
-RTOT2:  pla
-        tax
-        inx
-        cpx     #SCFUJI+1
-        bne     RTOT1
-        lda     FZIDX
         sta     FZNUM0
-        lda     FZTMP
+        txa
+        adc     FZNUM1
         sta     FZNUM1
-        rts
-
-; VALIDC -- validScores[X] into A, and Z set if that row is CLOSED.
-;
-; IT IS ONLY MEANINGFUL IN ROUNDS 1-13. The server sends fifteen zeros in the
-; lobby, and zero is a perfectly legal potential, so an unguarded read paints
-; the whole card green on the ready screen. Callers test FZRND first.
-VALIDC: lda     FNRPLY+GOVALID,x
-        cmp     #$FF
+        iny
+RTOT2:  iny
+        cpy     #PLSCORS+(SCFUJI+1)*2
+        bne     RTOT1
         rts
 
         ENDIF
@@ -281,10 +270,11 @@ SHADALL: lda    #$FF
         ENDIF
 
         IF      FZHASPICK
-; PICKBEST -- the highest-paying OPEN category, into FZSCUR.
+; PICKBEST -- the highest-paying OPEN category's ROW, into FZSCUR.
 ;
-; Run when rollsLeft reaches zero, so the cursor is already on the best legal
-; move and trigger-trigger-trigger-trigger plays a legal, if artless, game.
+; Run once, by the edge bank, when the last roll lands, so the cursor is
+; already on the best legal move and trigger-trigger-trigger-trigger plays a
+; legal, if artless, game.
 ; Only the thirteen selectable slots are considered: 0-5 and 8-14.
 PICKBEST: ldx   #0
         ldy     #$FF            ; best slot so far
@@ -308,8 +298,9 @@ PB2:    cpx     #SCGRAND
 PB4:    inx
         cpx     #NSLOTS-1
         bne     PB1
-        lda     FZTMP
+        ldx     FZTMP
         bmi     PB5             ; nothing open at all: leave the cursor alone
+        lda     SLOTROW,x
         sta     FZSCUR
 PB5:    rts
         ENDIF
