@@ -15,7 +15,7 @@
 FZBANK  EQU     BANKGAM
 FZHASUI EQU     0               ; the shadow and the diff are the edge bank's
 FZHASSCR EQU    0
-FZHASPICK EQU   1               ; the cursor's auto-park is input
+FZHASPICK EQU   1               ; ROWSLOT, to take a row (the edge bank parks)
 FZHASCLS EQU    0
 FZHASSTR EQU    1
 FZHASRPL EQU    1               ; the server's name on row 0

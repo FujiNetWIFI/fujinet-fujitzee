@@ -272,8 +272,9 @@ SHADALL: lda    #$FF
         IF      FZHASPICK
 ; PICKBEST -- the highest-paying OPEN category's ROW, into FZSCUR.
 ;
-; Run when rollsLeft reaches zero, so the cursor is already on the best legal
-; move and trigger-trigger-trigger-trigger plays a legal, if artless, game.
+; Run once, by the edge bank, when the last roll lands, so the cursor is
+; already on the best legal move and trigger-trigger-trigger-trigger plays a
+; legal, if artless, game.
 ; Only the thirteen selectable slots are considered: 0-5 and 8-14.
 PICKBEST: ldx   #0
         ldy     #$FF            ; best slot so far

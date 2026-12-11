@@ -186,13 +186,24 @@ CE7:    lda     FZACT
         sta     FZVIEW
 CE7A:
 
-; When the last roll has gone, park the cursor on the highest-paying open row:
-; fire, fire, fire, fire then plays a legal, if artless, game.
-CE8:    lda     FZMYTRN
+; When the last roll lands, park the cursor on the highest-paying open row, ON
+; THE CARD: fire, fire, fire, fire then plays a legal, if artless, game.
+;
+; ONCE, on the roll edge, and not on every poll with no rolls left. This ran
+; every poll of your turn, ~4 s apart, and never crossed to the card: the
+; parked row was not shown, and a row the player had walked to snapped back to
+; it at the next poll. FZCMOD is the roll edge, set above when a roll has
+; landed (or the screen was cleared, which reset the cursor to ROLL anyway).
+CE8:    lda     FZCMOD
+        beq     CE9
+        lda     FZMYTRN
         beq     CE9
         lda     FZRLEFT
         bne     CE9
         jsr     PICKBEST
+        lda     #1
+        sta     FZUIMD
+        sta     FZTRAYD         ; the tray drops its brackets
 CE9:
 ; The cursor's own highlight, unless a reveal has taken it.
         lda     FZREVSL

@@ -1,14 +1,20 @@
 ; turn.inc -- your turn: where the cursor is, and what a press of it means.
 ;
-; Two modes. FZUIMD 0 is the TRAY -- left and right walk the five dice and the
-; ROLL tile, fire holds or rolls -- and 1 is the CARD, where up and down walk
-; the thirteen category rows and fire takes one. Up from the tray crosses to
-; the card and down from the card's last row drops back to the ROLL tile, so
-; the two are one space and not two screens.
+; Two modes, and the stick moves the cursor the way it points on the screen.
+; FZUIMD 0 is the TRAY, row 0 at the top: left and right walk ROLL and the
+; five dice in the order they are drawn -- ROLL on the left, then dice 0-4 --
+; and fire holds or rolls. 1 is the CARD below it, where up and down walk the
+; thirteen category rows and fire takes one. Down from the tray lands on the
+; card's top row; up from the top row goes back to the tray stop it left. No
+; move wraps: an edge of the screen is an edge.
+;
+; FZDCUR still counts ROLL as NDICE, one past the dice, because that is what
+; the tray's drawing and the turn reset expect; only the walk is reordered.
 ;
 ; THE CURSOR STARTS ON ROLL, because rolling is always the first move of a
-; turn, and after the last roll PICKBEST parks it on the highest-paying open
-; row -- so fire, fire, fire, fire plays a legal, if artless, game.
+; turn, and when the last roll lands the edge bank parks it, once, on the
+; highest-paying open row -- so fire, fire, fire, fire plays a legal, if
+; artless, game.
 ;
 ; Nothing here draws. The tray's cursor and holds are row 0, which TRAYROW
 ; redraws when FZTRAYD says so; the card's cursor is a row background, which
@@ -28,27 +34,40 @@ TIN2:   lda     FZUIMD
         bne     TICARD
 
 ; ---- the tray ----
+; Left to right on the screen: ROLL, then dice 0-4.
         lda     FZTMP
         and     #IN_LEFT
         beq     TIT1
         lda     FZDCUR
-        beq     TIT9
-        dec     FZDCUR
+        cmp     #NDICE
+        beq     TIT9            ; ROLL is the leftmost stop
+        cmp     #0
+        bne     TITL1
+        lda     #NDICE          ; die 0: ROLL is next to it, on the left
+        sta     FZDCUR
+        jmp     TIMOVE
+TITL1:  dec     FZDCUR
         jmp     TIMOVE
 TIT1:   lda     FZTMP
         and     #IN_RIGHT
         beq     TIT2
         lda     FZDCUR
-        cmp     #NDICE          ; NDICE is the ROLL tile, one past the dice
-        bcs     TIT9
+        cmp     #NDICE
+        bne     TITR1
+        lda     #0              ; ROLL: die 0 is next to it, on the right
+        sta     FZDCUR
+        jmp     TIMOVE
+TITR1:  cmp     #NDICE-1
+        bcs     TIT9            ; die 4 is the rightmost stop
         inc     FZDCUR
         jmp     TIMOVE
 TIT2:   lda     FZTMP
-        and     #IN_UP
+        and     #IN_DOWN
         beq     TIT3
-        lda     #1              ; cross to the card
-        sta     FZUIMD
-        jsr     PICKBEST
+        lda     #1              ; down onto the card's top row. FZDCUR is
+        sta     FZUIMD          ;   kept, so up from there comes back to it
+        lda     #RCARD0
+        sta     FZSCUR
         jmp     TIMOVE
 TIT3:   lda     FZTMP
         and     #IN_FIRE
@@ -86,21 +105,19 @@ TICARD: lda     FZTMP
         beq     TIC1
         lda     FZSCUR
         cmp     #RCARD0+1
-        bcc     TIC9            ; already on the top row
+        bcc     TIC0A           ; the top row: up is the tray
         dec     FZSCUR
+        jmp     TIMOVE
+TIC0A:  lda     #0              ; back to the tray stop the cursor left
+        sta     FZUIMD
         jmp     TIMOVE
 TIC1:   lda     FZTMP
         and     #IN_DOWN
         beq     TIC2
         lda     FZSCUR
         cmp     #RCARD0+NCARDR-1
-        bcs     TIC1A
+        bcs     TIC9            ; the bottom row: nothing below it
         inc     FZSCUR
-        jmp     TIMOVE
-TIC1A:  lda     #0              ; past the last row: back to the ROLL tile
-        sta     FZUIMD
-        lda     #NDICE
-        sta     FZDCUR
         jmp     TIMOVE
 TIC2:   lda     FZTMP
         and     #IN_FIRE
