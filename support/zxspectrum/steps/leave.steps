@@ -1,0 +1,29 @@
+; The menu's Q: join AI ROOM - 2 BOTS, ready, the menu (BREAK), sound off and
+; on (S), then Q leaves the table: the list again
+boot
+wait "CHOOSE A GAME" 90
+sleep 3
+key CAPS+6
+sleep 0.6
+key ENTER
+round 0 60
+sleep 2
+ready 90
+myturn 120
+key CAPS+SPACE
+wait "KEEP PLAYING" 10
+sleep 1
+shot menu
+key S
+wait "SOUND OFF" 5
+sleep 0.5
+shot menu-soundoff
+key S
+wait "SOUND ON" 5
+sleep 1
+key Q
+wait "CHOOSE A GAME" 30
+sleep 3
+shot left
+curl /view?table=ai2
+pass

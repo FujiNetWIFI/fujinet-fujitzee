@@ -1,0 +1,19 @@
+; AI ROOM - 2 BOTS (the list's second): join, ready up, then on every turn
+; keep and roll (every other turn) and score, to the game's end and the next
+; game's waiting room; pictures along the way
+boot
+wait "CHOOSE A GAME" 90
+sleep 3
+key CAPS+6
+sleep 0.6
+shot list
+key ENTER
+round 0 60
+sleep 3
+shot room
+play 1 900 play
+wait "READY UP" 120
+sleep 3
+shot next
+text
+pass

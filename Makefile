@@ -1,6 +1,6 @@
 PRODUCT = fujitzee
 PRODUCT_UPPER = FUJITZEE
-PLATFORMS = atari apple2 coco msdos dragon adam nes h89-cpm h89-hdos model2
+PLATFORMS = atari apple2 coco msdos dragon adam nes h89-cpm h89-hdos model2 zxspectrum
 
 # Otherwise coco3 below is the default goal
 .DEFAULT_GOAL := all
@@ -84,6 +84,23 @@ LDFLAGS_EXTRA_SMS += -m \
   -pragma-define:CRT_ENABLE_STDIO=0 \
   -pragma-define:CLIB_FOPEN_MAX=0 \
   -pragma-define:CLIB_EXIT_STACK_SIZE=0
+
+# ZX Spectrum (z88dk +zx; 48K, 128K, +2, +2A, +3 with the FujiNet card), against
+# fujinet-lib's zxspectrum target (on main from 9da0f05). src/zxspectrum is
+# guarded by BUILD_ZXSPECTRUM. The program is a tape, r2r/zxspectrum/fujitzee.tap:
+# a BASIC loader and the code at 32768. It draws the SMS client's board (the
+# MS-DOS art on the Adam's 32x24 layout) on the Spectrum's own bitmap and
+# attributes, one ink and one paper a cell, and reads the keyboard itself, so no
+# stdio. The stack starts at FF58h, under the UDGs, out of the contended RAM
+# below 8000h; -m leaves a map: the end of BSS has to stay well under the stack.
+# The screen's map and its copy sit at 7000h-7BFFh (src/zxspectrum/screen.asm),
+# and z88dk's console, which nothing prints to, is redirected to a RET.
+CFLAGS_EXTRA_ZXSPECTRUM = -DBUILD_ZXSPECTRUM -O3
+LDFLAGS_EXTRA_ZXSPECTRUM = -m -pragma-define:REGISTER_SP=0xFF58 \
+  -pragma-define:CRT_ENABLE_STDIO=0 \
+  -pragma-define:CLIB_FOPEN_MAX=0 \
+  -pragma-define:CLIB_OPEN_MAX=0 \
+  -pragma-redirect:fputc_cons=zx_no_console
 
 # Heathkit H89 (z88dk +cpm / +hdos, the H89 FujiNet card's 82C55 at 0xD0).
 # One tree, two programs: both share src/h89 through the combos below, guarded
@@ -191,6 +208,11 @@ sms/r2r::
 
 sms/r2r-post::
 	python3 support/sms/mapcheck.py $(EXECUTABLE)
+
+# ZX Spectrum: the glyphs, from the MS-DOS art and the Namco font, before every
+# build (src/zxspectrum/charset.c is rewritten only when it changes)
+zxspectrum/r2r::
+	python3 -I support/zxspectrum/mkart.py
 
 # MS-DOS (Watcom): bundle AUTOEXEC.BAT into the disk image
 msdos/disk-post::

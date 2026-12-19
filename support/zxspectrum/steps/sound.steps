@@ -1,0 +1,42 @@
+; The cues, recorded: the list's cursor, joining, the ready-up, our turn, the
+; dice cursor, keeping and releasing a die, the roll, the score cursor and
+; scoring (sound.wav); then the rest of the game, and its end with the
+; game-over tune (sound-end.wav)
+boot
+wait "CHOOSE A GAME" 90
+sleep 3
+record sound
+key CAPS+6
+sleep 0.6
+key ENTER
+round 0 60
+sleep 2
+ready 90
+myturn 120
+key CAPS+8
+sleep 0.6
+key ENTER
+sleep 0.8
+key ENTER
+sleep 0.8
+key ENTER
+sleep 0.8
+key CAPS+5
+sleep 0.6
+key CAPS+5
+sleep 0.6
+key ENTER
+sleep 4
+key CAPS+7
+sleep 0.6
+key CAPS+7
+sleep 0.6
+key ENTER
+sleep 3
+stoprec
+turns 11 600
+record sound-end
+play 1 300
+sleep 6
+stoprec
+pass

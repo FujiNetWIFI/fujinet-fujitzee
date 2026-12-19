@@ -7,7 +7,7 @@
 #include "misc.h"
 #include "stateclient.h"
 #include "screens.h"
-#if !defined(__WATCOMC__) && !defined(__ADAM__) && !defined(BUILD_SMS) && !defined(__H89__) && !defined(__TRS80M2__) && !defined(__TRS80M4__)
+#if !defined(__WATCOMC__) && !defined(__ADAM__) && !defined(BUILD_SMS) && !defined(__H89__) && !defined(__TRS80M2__) && !defined(__TRS80M4__) && !defined(BUILD_ZXSPECTRUM)
 #include <peekpoke.h>
 #endif
 

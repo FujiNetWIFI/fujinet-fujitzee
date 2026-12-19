@@ -1,0 +1,38 @@
+; The Kempston alone: down the list to AI ROOM - 2 BOTS, fire to join and to
+; ready; on our turn right and fire to keep a die, left and fire to roll, up
+; and fire to score
+boot
+wait "CHOOSE A GAME" 90
+sleep 3
+key JDOWN
+sleep 0.6
+key JFIRE
+round 0 60
+sleep 2
+key JFIRE
+myturn 120
+peek _cursorPos
+key JRIGHT 0.1
+sleep 0.6
+peek _cursorPos
+key JFIRE 0.1
+sleep 0.8
+state
+key JLEFT 0.1
+sleep 0.6
+key JLEFT 0.1
+sleep 0.6
+peek _cursorPos
+key JFIRE 0.1
+sleep 4
+state
+shot joy-rolled
+key JUP 0.1
+sleep 0.8
+peek _cursorPos
+shot joy-score
+key JFIRE 0.1
+sleep 3
+state
+shot joy-scored
+pass

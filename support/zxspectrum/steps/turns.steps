@@ -1,0 +1,15 @@
+; AI ROOM - 2 BOTS: join, ready, four of our turns (two with a kept die and a
+; roll), pictures of each
+boot
+wait "CHOOSE A GAME" 90
+sleep 3
+key CAPS+6
+sleep 0.6
+key ENTER
+round 0 60
+sleep 2
+turns 4 300 turns
+sleep 2
+shot turns-after
+state
+pass

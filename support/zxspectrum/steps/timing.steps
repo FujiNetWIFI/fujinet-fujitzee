@@ -1,0 +1,31 @@
+; How fast it answers and draws: the list's cursor, a refresh, the board
+; drawn when the game starts, the dice cursor, a roll's animation, the score
+; cursor held (to the top of the list), the menu, the help and the board back
+boot
+wait "CHOOSE A GAME" 90
+sleep 3
+keytime list CAPS+6
+sleep 1
+; (the cursor stays on AI ROOM - 2 BOTS through the refresh)
+drawtime refresh R 6
+wait "AI ROOM - 2" 10
+sleep 3
+peek _lobbyTableIndex
+key ENTER
+round 0 60
+sleep 2
+drawtime start ENTER 12
+myturn 120
+keytime cursor CAPS+8
+sleep 0.5
+keytime cursor2 CAPS+5
+sleep 0.5
+drawtime roll ENTER 4
+myturn 30
+holdrate scores CAPS+7 1.2 _cursorPos
+sleep 0.5
+drawtime menu CAPS+SPACE 4
+drawtime help H 4
+drawtime help2 ENTER 4
+drawtime back ENTER 6
+pass

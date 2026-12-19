@@ -1,0 +1,43 @@
+; NAME=- HELP=1: the name first: typed, DELETE (CAPS SHIFT 0) taking a letter
+; back, ENTER; then the help, as on a first run; the table list greets it;
+; then the turn help on the first turn. (Prefs with seenHelp 0 read as none,
+; debugFlag too: the rig's server goes in by a poke.)
+boot
+wait "YOUR NAME" 90
+poke _serverEndpoint "http://127.0.0.1:8080/"
+sleep 1
+shot name-empty
+key Z
+sleep 0.3
+key E
+sleep 0.3
+key X
+sleep 0.3
+key CAPS+0
+sleep 0.3
+key D
+sleep 0.5
+shot name-typed
+text
+key ENTER
+wait "HOW TO PLAY" 30
+sleep 2
+shot firsthelp
+key ENTER
+sleep 1.5
+shot firsthelp2
+key ENTER
+wait "HELLO ZED" 40
+wait "AI ROOM - 2" 30
+sleep 3
+shot hello
+key CAPS+6
+sleep 0.6
+key ENTER
+round 0 60
+sleep 2
+ready 90
+myturn 120
+sleep 1
+shot turnhelp
+pass

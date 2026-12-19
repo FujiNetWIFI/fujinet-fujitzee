@@ -1,0 +1,14 @@
+; AI ROOM - 4 BOTS (the list's first): five players, three of our turns, the
+; columns moving from player to player
+boot
+wait "CHOOSE A GAME" 90
+sleep 3
+key ENTER
+round 0 60
+sleep 2
+ready 90
+turns 3 400 quad
+sleep 4
+shot quad-bot
+state
+pass

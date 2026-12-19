@@ -1,0 +1,15 @@
+; MODEL=...: on that model, AI ROOM - 2 BOTS: join, ready, three turns
+boot
+wait "CHOOSE A GAME" 90
+sleep 3
+key CAPS+6
+sleep 0.6
+key ENTER
+round 0 60
+sleep 2
+key ENTER
+turns 3 400
+sleep 2
+shot model-game
+state
+pass

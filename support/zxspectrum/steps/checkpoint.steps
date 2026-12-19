@@ -1,0 +1,52 @@
+; The pictures for a look over: the list, the waiting room before and after
+; READY, our turn, two dice kept, the score cursor, the menu, both help pages
+; and the board back after them; timings of the cursor and the redraws
+boot
+wait "CHOOSE A GAME" 90
+sleep 3
+shot list
+holdrate list CAPS+6 3 _lobbyTableIndex
+sleep 1
+key CAPS+7
+sleep 0.4
+key CAPS+7
+sleep 0.4
+key CAPS+7
+sleep 0.6
+key CAPS+6
+sleep 0.6
+key ENTER
+round 0 60
+sleep 3
+shot room
+key ENTER
+sleep 2.5
+shot room-ready
+ready 90
+myturn 120
+shot turn
+keytime cursor CAPS+8
+sleep 0.5
+key ENTER
+sleep 0.6
+key CAPS+8
+sleep 0.5
+key ENTER
+sleep 0.8
+shot kept
+holdrate dice CAPS+8 3 _cursorPos
+sleep 0.5
+key CAPS+7
+sleep 0.8
+shot score
+holdrate scores CAPS+7 3 _cursorPos
+sleep 0.5
+drawtime menu CAPS+SPACE 4
+shot menu
+drawtime help H 4
+shot help
+drawtime help2 ENTER 4
+shot help2
+drawtime back ENTER 6
+shot back
+pass

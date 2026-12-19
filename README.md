@@ -19,12 +19,13 @@ Fujitzee is a clone of the popular Yahtzee dice game.
 * **Heathkit H89** *(HDOS and CP/M, on the H19 terminal, over the H89 FujiNet card)*
 * **TRS-80 Model II** *(Pickles & Trout CP/M)*
 * **TRS-80 Model 4/4P** *(LS-DOS 6.3, fujinet-nio or FujiNet over RS-232)*
+* **ZX Spectrum** *(48K, 128K, +2, +2A, +3, with the FujiNet ZX Spectrum card)*
 * *Please contribute to add more!*
 
 ### To build
 
 `make` builds Atari, Apple II, CoCo 1/2, MS-DOS, Dragon, Adam, NES, both
-H89 programs and the Model II into `r2r/<platform>/`, against fujinet-lib's
+H89 programs, the Model II and the ZX Spectrum into `r2r/<platform>/`, against fujinet-lib's
 main branch, which it clones into `_cache/`. `make <platform>` builds one.
 
 ### To build: *CoCo*
@@ -301,6 +302,31 @@ make model4 FUJINET=fujinet LSDOS_DSK=<L631NEW.DSK>  # -> r2r/model4-fujinet/
 Keys: the arrows (or `, . - =`, and F1/F2 for up/down) move, **SPACE** or
 **ENTER** selects, and **BREAK** (or SHIFT+Up) opens the menu. **Q** at the
 table list returns to LS-DOS. See [src/model4/README.md](src/model4/README.md).
+
+### To build: *ZX Spectrum*
+
+The shared C core with z88dk (`zcc +zx`), with the platform layer in
+`src/zxspectrum/`, for the 48K, 128K, +2, +2A and +3 with the FujiNet card,
+against fujinet-lib's zxspectrum target (on main).
+
+```
+make zxspectrum      # -> r2r/zxspectrum/fujitzee.tap, a BASIC loader and the program at 8000h
+```
+
+The board is the Master System's: the MS-DOS art on the Adam's 32x24 layout,
+drawn on the Spectrum's bitmap with one ink and one paper a cell, the active
+player's column in black. The text is the Namco font.
+`support/zxspectrum/mkart.py` makes the glyphs (`src/zxspectrum/charset.c`)
+before every build. The 128K and later play the sounds on the AY, a 48K on the
+beeper. The card boots only 16K cartridges until it loads tapes, so play it in
+FujiNet Go ZX Spectrum: put the tape on its SD, mount it in CONFIG's slot 1 and
+boot it. [support/zxspectrum/README.md](support/zxspectrum/README.md) has the
+test rig.
+
+Keys: CAPS SHIFT with 5-8 (or 5-8 alone, or `, . - =` with SYMBOL SHIFT)
+move, **ENTER** or **SPACE** selects, keeps, rolls and scores, and **BREAK**
+(or EDIT) opens the menu; a Kempston joystick works too. **Q** at the table
+list boots the game lobby, or CONFIG without one.
 
 # Server / Api details
 
