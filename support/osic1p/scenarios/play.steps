@@ -1,0 +1,132 @@
+; A whole game against two bots (AI ROOM - 2 BOTS): keep two dice and roll
+; once in the first round, then score at the first open row every round
+wait "CHOOSE A GAME" 120
+wait "AI ROOM" 60
+sleep 2
+type D
+sleep 1
+shot @/tables.ppm
+type \r
+wait "PRESS RETURN TO TOGGLE" 60
+sleep 3
+shot @/room.ppm
+type \r
+wait "READY" 30
+sleep 1
+shot @/ready.ppm
+wait "YOUR TURN" 180
+sleep 3
+shot @/turn1.ppm
+; keep the first two dice
+type \r
+sleep 1
+type .
+sleep 1
+type \r
+sleep 1
+shot @/kept.ppm
+; to the roll button and roll
+type ,
+sleep 0.5
+type ,
+sleep 1
+shot @/rollcursor.ppm
+type \r
+sleep 4
+shot @/rolled.ppm
+type U
+sleep 1
+shot @/scorecursor.ppm
+type \r
+sleep 4
+shot @/scored.ppm
+; round 2
+wait "YOUR TURN" 180
+sleep 3
+type U
+sleep 1
+type \r
+sleep 4
+; round 3
+wait "YOUR TURN" 180
+sleep 3
+type U
+sleep 1
+type \r
+sleep 4
+; round 4
+wait "YOUR TURN" 180
+sleep 3
+type U
+sleep 1
+type \r
+sleep 4
+; round 5
+wait "YOUR TURN" 180
+sleep 3
+type U
+sleep 1
+type \r
+sleep 4
+; round 6
+wait "YOUR TURN" 180
+sleep 3
+type U
+sleep 1
+type \r
+sleep 4
+; round 7
+wait "YOUR TURN" 180
+sleep 3
+type U
+shot @/midgame.ppm
+sleep 1
+type \r
+sleep 4
+; round 8
+wait "YOUR TURN" 180
+sleep 3
+type U
+sleep 1
+type \r
+sleep 4
+; round 9
+wait "YOUR TURN" 180
+sleep 3
+type U
+sleep 1
+type \r
+sleep 4
+; round 10
+wait "YOUR TURN" 180
+sleep 3
+type U
+sleep 1
+type \r
+sleep 4
+; round 11
+wait "YOUR TURN" 180
+sleep 3
+type U
+sleep 1
+type \r
+sleep 4
+; round 12
+wait "YOUR TURN" 180
+sleep 3
+type U
+sleep 1
+type \r
+sleep 4
+; round 13
+wait "YOUR TURN" 180
+sleep 3
+type U
+sleep 1
+type \r
+sleep 4
+wait "CONTINUE" 240
+sleep 2
+shot @/gameover.ppm
+dump
+pass

@@ -44,6 +44,21 @@
 #ifndef CENTER_SERVER_TEXT
 #define CENTER_SERVER_TEXT centerTextAlt      // server names are mixed case
 #endif
+// Where the round ("1/13") goes on a board narrower than 40, the countdown's
+// row, a final total's row (the C1P staggers them: its fields touch), and the
+// row the game over's status goes on
+#ifndef ROUND_X
+#define ROUND_X 3
+#endif
+#ifndef TIMER_Y
+#define TIMER_Y BOTTOM_PANEL_Y
+#endif
+#ifndef SCORE_ROW
+#define SCORE_ROW(player,row) scoreY[row]
+#endif
+#ifndef GAMEOVER_STATUS_Y
+#define GAMEOVER_STATUS_Y HEIGHT-1
+#endif
 
 uint8_t scoreY[] =   {3,4,5,6,7,8,10,11,13,14,15,16,17,18,19,21};
 char* scores[]={"one","two","three","four","five","six","total","bonus","set 3","set 4","house","s run","l run","count"};
@@ -313,22 +328,22 @@ void renderBoardNamesMessages() {
           itoa(score, tempBuffer, 10);
           len=(uint8_t)strlen(tempBuffer);
           if (len<3) {
-            drawSpace(h,scoreY[j],len);
+            drawSpace(h,SCORE_ROW(i,j),len);
           }
           if (j!=6 && j!=7 && j!=15 && !newScoreFound && !ignoreNewScore && i!= state.localPlayer[state.currentLocalPlayer].index && i==mostRecentPlayer && !state.renderedScore[i*16+j]) {
-            drawTextAlt(i4-len,scoreY[j],tempBuffer);
+            drawTextAlt(i4-len,SCORE_ROW(i,j),tempBuffer);
             if (scoreCursorY==0 ) {
-              scoreCursorY=scoreY[j];
+              scoreCursorY=SCORE_ROW(i,j);
               scoreCursorX=h;
             }
             newScoreFound=1;
           } else {
-            drawText(i4-len,scoreY[j],tempBuffer);
+            drawText(i4-len,SCORE_ROW(i,j),tempBuffer);
           }
           state.renderedScore[i*16+j]=true;
         } else if (ignoreNewScore) {
           // Draw blank (just in case there was something there from a previous player)
-          drawSpace(h,scoreY[j],3);
+          drawSpace(h,SCORE_ROW(i,j),3);
         }
       }
     }
@@ -379,9 +394,9 @@ void renderBoardNamesMessages() {
         drawText(7,4,"13");
         drawText(clientState.game.round>9 ? 7 : 8,3,tempBuffer);
 #else
-        drawText(clientState.game.round>9 ? 2 : 3,1,tempBuffer);
-        drawTextAlt(4,1,"/");
-        drawText(5,1,"13");
+        drawText(clientState.game.round>9 ? ROUND_X-1 : ROUND_X,1,tempBuffer);
+        drawTextAlt(ROUND_X+1,1,"/");
+        drawText(ROUND_X+2,1,"13");
 #endif
       }
 #if FULL_WIDTH
@@ -420,6 +435,8 @@ void renderBoardNamesMessages() {
 #if FULL_WIDTH
         drawText(0,BOTTOM_PANEL_Y,"your turn");
         drawText(0,BOTTOM_PANEL_Y+1,clientState.game.players[clientState.game.activePlayer].name);
+#elif defined(TURN_ONE_LINE)
+        drawText(TURN_X,TURN_Y,"your turn");
 #else
         drawText(1,BOTTOM_PANEL_Y,"your");
         drawText(1,BOTTOM_PANEL_Y+1,"turn");
@@ -427,6 +444,9 @@ void renderBoardNamesMessages() {
       } else {
 #if FULL_WIDTH
         drawText(0,BOTTOM_PANEL_Y, clientState.game.prompt);
+#elif defined(TURN_ONE_LINE)
+        drawText(TURN_X,TURN_Y,"waiting on");
+        drawText(TURN_X+11,TURN_Y,clientState.game.players[clientState.game.activePlayer].name);
 #else
         drawText(1,BOTTOM_PANEL_Y,"waiting on");
         drawText(1,BOTTOM_PANEL_Y+1,clientState.game.players[clientState.game.activePlayer].name);
@@ -450,9 +470,9 @@ void renderBoardNamesMessages() {
       if (clientState.game.round != state.prevRound) {
         soundGameDone();
 
-        centerTextAlt(HEIGHT-1, "please wait..");
+        centerTextAlt(GAMEOVER_STATUS_Y, "please wait..");
         pause(240);
-        centerTextAlt(HEIGHT-1,"press " TRIGGER_TEXT " to continue");
+        centerTextAlt(GAMEOVER_STATUS_Y,"press " TRIGGER_TEXT " to continue");
         state.waitingOnEndGameContinue = true;
         state.countdownStarted = false;
       } 
@@ -654,6 +674,25 @@ void showInGameHelp() {
     drawSpace(HELP_CLEAR_X,y,HELP_CLEAR_W);
   }
   
+#ifdef HELP_NARROW
+  // 24 columns: the text over the other players' columns, no box, and
+  // short of the last column (the C1P's 48x12 shows the next half beside it)
+                                       //1234567890123
+  drawText(HELP_CLEAR_X+1, 2,"it's your");
+  drawText(HELP_CLEAR_X+1, 3,"turn.");
+  drawText(HELP_CLEAR_X+1, 5,"up/down picks");
+  drawText(HELP_CLEAR_X+1, 6,"a score on");
+  drawText(HELP_CLEAR_X+1, 7,"the left from");
+  drawText(HELP_CLEAR_X+1, 8,"your dice.");
+  drawText(HELP_CLEAR_X+1,10,"before you");
+  drawText(HELP_CLEAR_X+1,11,"score you may");
+  drawText(HELP_CLEAR_X+1,12,"re-roll dice,");
+  drawText(HELP_CLEAR_X+1,13,"up to twice.");
+  drawText(HELP_CLEAR_X+1,15,"left/right");
+  drawText(HELP_CLEAR_X+1,16,"and pick dice");
+  drawText(HELP_CLEAR_X+1,17,"to keep, then");
+  drawText(HELP_CLEAR_X+1,18,"roll.");
+#else
   drawBox(HELP_X-1,1,17, 17);
   
   drawText(HELP_X+2, 3,"it's your turn");
@@ -671,6 +710,7 @@ void showInGameHelp() {
   drawText(HELP_X,15,"move left/right,");
   drawText(HELP_X,16,"and pick dice to");
   drawText(HELP_X,17,"keep, then roll.");
+#endif
 }
 
 void waitOnPlayerMove() {
@@ -752,8 +792,8 @@ void waitOnPlayerMove() {
           state.playerMadeMove = true;
           hideDiceCursor(DICE_CURSOR_X(prevCursorPos));
           // Clear clock
-          drawSpace(TIMER_X,BOTTOM_PANEL_Y,2);
-          drawSpace(TIMER_X+TIMER_NUM_OFFSET_X-2,BOTTOM_PANEL_Y+TIMER_NUM_OFFSET_Y,2);
+          drawSpace(TIMER_X,TIMER_Y,2);
+          drawSpace(TIMER_X+TIMER_NUM_OFFSET_X-2,TIMER_Y+TIMER_NUM_OFFSET_Y,2);
           return;
         } else {
           // If all 5 dice are kept, there is nothing to roll. 
@@ -861,8 +901,8 @@ void waitOnPlayerMove() {
           tempBuffer[0]=' ';
           
         itoa(i, tempBuffer+(i<10), 10);
-        drawTextAlt(TIMER_X+TIMER_NUM_OFFSET_X-strlen(tempBuffer), BOTTOM_PANEL_Y+TIMER_NUM_OFFSET_Y, tempBuffer);
-        drawClock(TIMER_X,BOTTOM_PANEL_Y);
+        drawTextAlt(TIMER_X+TIMER_NUM_OFFSET_X-strlen(tempBuffer), TIMER_Y+TIMER_NUM_OFFSET_Y, tempBuffer);
+        drawClock(TIMER_X,TIMER_Y);
         soundTick();
       }
     } 
@@ -917,13 +957,50 @@ void clearRenderState() {
   setHighlight(-1,0,0);
 }
 
+#ifdef WRAP_WIDE_TEXT
+/// @brief Text wider than the screen goes on two rows, Y and the next, broken
+/// at the last space that leaves the first inside; draw centers each row.
+/// False if the text fits on one.
+static bool centerWrapped(unsigned char row, char * text, void (*draw)(unsigned char, unsigned char, char *)) {
+  static uint8_t cut;
+
+  if (strlen(text) <= WIDTH)
+    return false;
+  for (cut = WIDTH; cut && text[cut] != ' '; cut--)
+    ;
+  if (!cut)
+    cut = WIDTH;
+  text[cut] = 0;
+  draw((WIDTH-cut)>>1, row, text);
+  text[cut] = ' ';
+  text += cut + 1;
+  if (strlen(text) > WIDTH)
+    text[WIDTH] = 0;
+  draw((WIDTH-strlen(text))>>1, row+1, text);
+  return true;
+}
+#endif
+
 /// @brief Convenience function to draw text centered at row Y
 void centerText(unsigned char y, char * text) {
+#ifdef WRAP_WIDE_TEXT
+  if (centerWrapped(y, text, drawText))
+    return;
+#endif
   drawText(WIDTH/2-strlen(text)/2, y, text);
 }
 
 /// @brief Convenience function to draw text centered at row Y, blanking out the rest of the row
 void centerTextWide(unsigned char y, char * text) {
+#ifdef WRAP_WIDE_TEXT
+  // Two rows: the one under it is cleared too, for a long text before
+  drawSpace(0, y+1, WIDTH);
+  if (strlen(text) > WIDTH) {
+    drawSpace(0, y, WIDTH);
+    centerWrapped(y, text, drawText);
+    return;
+  }
+#endif
   i = strlen(text);
   x = WIDTH/2-i/2;
 
@@ -934,6 +1011,10 @@ void centerTextWide(unsigned char y, char * text) {
 
 /// @brief Convenience function to draw text centered at row Y in alternate color
 void centerTextAlt(unsigned char y, char * text) {
+#ifdef WRAP_WIDE_TEXT
+  if (centerWrapped(y, text, drawTextAlt))
+    return;
+#endif
   drawTextAlt(WIDTH/2-strlen(text)/2, y, text);
 }
 

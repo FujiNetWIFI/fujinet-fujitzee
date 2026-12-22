@@ -58,6 +58,21 @@ CFLAGS_EXTRA_ATARI7800 = -DBUILD_ATARI7800 -DCUSTOM_FUJINET_CALLS -Os
 # (src/atari5200/antic.s).
 CFLAGS_EXTRA_ATARI5200 = -DBUILD_ATARI5200 -DCUSTOM_FUJINET_CALLS -Os
 LDFLAGS_EXTRA_ATARI5200 = -Wl -D,__RESERVED_MEMORY__=0x1000
+
+## Ohio Scientific Challenger 1P (and Superboard II), with the C1P FujiNet card.
+## Not in PLATFORMS: fujinet-lib main has no osic1p target yet, so FUJINET_LIB
+## is a checkout that has it. src/osic1p is guarded by BUILD_OSIC1P. One
+## source, two programs: OSI_LAYOUT is the screen the program draws for, 24
+## (the stock 24x24) or 48 (the C1P Series 2's 48x12), and a build makes
+## r2r/osic1p/fujitzee.bin for it. osic1p-dist builds both and packs them with
+## a boot track that picks one from the layout CONFIG saved on the card. The
+## program loads at $1000 and the card's RAM at $2000-$7FFF must be on, so it
+## wants an 8K C1P; -m leaves a map so the size can be read off.
+##   make FUJINET_LIB=<fujinet-lib checkout> PLATFORMS=osic1p OSI_LAYOUT=48 osic1p
+OSI_LAYOUT ?= 24
+CFLAGS_EXTRA_OSIC1P = -DBUILD_OSIC1P -DOSI_LAYOUT=$(OSI_LAYOUT) -Os
+LDFLAGS_EXTRA_OSIC1P = --start-addr 0x1000 -Wl -D,__STACKSIZE__=0x300 \
+  -m $(CURDIR)/build/osic1p-$(OSI_LAYOUT).map
 # Sega Master System (z88dk +sms, FujiNet mailbox cartridge). Not in
 # PLATFORMS: the sms bus exists only on the add-sms branch of
 # fujinet-lib-experimental, checked out as the worktree ~/Workspace/fnlib-sms,
@@ -160,6 +175,16 @@ LDFLAGS_EXTRA_MODEL2 = $(H89_LDFLAGS) -pragma-define:CRT_TRIM_BSS=1
 
 model4:
 	FUJINET=$(or $(FUJINET),nio) ./support/model4/build.sh
+
+# The C1P disk, both layouts and the boot track that picks one:
+# build/osic1p/fujitzee.65d (see support/osic1p/build.sh). support/osic1p/rig.sh
+# plays a scenario on that disk in FujiNet Go OSI's headless runner, against a
+# private server:
+#   make osic1p-dist && support/osic1p/rig.sh support/osic1p/scenarios/play.steps OUT
+.PHONY: osic1p-dist
+
+osic1p-dist:
+	FUJINET_LIB=$(FUJINET_LIB) support/osic1p/build.sh
 
 # CoCo: optimization + memory layout from old Makefile.coco
 CFLAGS_EXTRA_COCO  += -fomit-frame-pointer -O2 -Wno-const

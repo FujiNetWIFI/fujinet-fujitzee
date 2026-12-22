@@ -1,0 +1,17 @@
+; A first run (NAME=- HELP=1): the name prompt, the help, the table list
+wait "ENTER YOUR NAME" 120
+sleep 2
+shot @/name.ppm
+type Zed\r
+wait "HOW TO PLAY" 30
+sleep 2
+shot @/firsthelp.ppm
+type \r
+wait "SCORING YOUR ROLLS" 20
+sleep 1
+type \r
+wait "CHOOSE A GAME" 60
+sleep 4
+shot @/nolist.ppm
+dump
+pass

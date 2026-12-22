@@ -1,0 +1,41 @@
+; Five players (AI ROOM - 4 BOTS): three rounds, then the menu's Q leaves
+wait "CHOOSE A GAME" 120
+wait "AI ROOM" 60
+sleep 2
+type \r
+wait "PRESS RETURN TO TOGGLE" 60
+sleep 2
+type \r
+wait "STARTING IN" 60
+wait "YOUR TURN" 180
+sleep 3
+shot @/quad-turn.ppm
+type U
+sleep 1
+type \r
+sleep 4
+; round 2
+wait "YOUR TURN" 180
+sleep 3
+type U
+sleep 1
+type \r
+sleep 4
+; round 3
+wait "YOUR TURN" 180
+sleep 3
+type U
+sleep 1
+type \r
+sleep 4
+wait "WAITING ON" 60
+sleep 2
+shot @/quad-wait.ppm
+key ESC 0.3
+wait "QUIT TABLE" 20
+sleep 1
+type Q
+wait "CHOOSE A GAME" 60
+sleep 3
+shot @/quad-left.ppm
+pass

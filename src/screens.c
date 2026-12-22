@@ -29,6 +29,20 @@
 #define CENTER_SERVER_TEXT centerTextAlt
 #endif
 
+// A screen narrower than 32 columns (the C1P's 24) defines NARROW_SCREEN and
+// HELP_NARROW for shorter texts, and these: the name box's top row, the
+// in-game menu's first item's row, the table list's width, its cursor's
+// column and the text that clears its message row.
+#ifndef NAME_BOX_ROW
+#define NAME_BOX_ROW 10
+#endif
+#ifndef TABLE_W
+#define TABLE_W 26
+#endif
+#ifndef TABLE_REFRESH_TEXT
+#define TABLE_REFRESH_TEXT "      refreshing game list..      "
+#endif
+
 char query[20] = "";
 bool inBorderedScreen=false, prevBorderedScreen=false, savedScreen=false;
 
@@ -94,7 +108,27 @@ void showHelpScreen() {
   hy+=2;centerText(hy, "is coming soon..");
 #else
 
-  #if WIDTH < 40
+  #ifdef HELP_NARROW
+                //123456789012345678901234
+  helpLn(1, "TAKE TURNS ROLLING");
+  helpLn(1, "DICE UP TO three TIMES");
+  helpLn(1, "A turn TO MAKE COMBOS");
+  helpLn(1, "LIKE A set, full house");
+  helpLn(1, "OR run.");
+  hy++;
+  helpLn(1, "score A COMBO TO EARN");
+  helpLn(1, "POINTS EACH turn.");
+  helpLn(1, "PLAY 13 ROUNDS UNTIL");
+  helpLn(1, "THE SHEET IS FILLED.");
+  helpLn(1, "TOP score WINS!");
+  hy++;
+  centerTextAlt(++hy, "turn steps");
+  helpLn(3, "1. keep ANY DICE");
+  helpLn(3, "2. roll FOR NEW DICE");
+  helpLn(3, "3. REPEAT 1-2");
+  helpLn(3, "4. CHOOSE A score");
+  centerStatusText("any KEY FOR score INFO");
+  #elif WIDTH < 40
                 //12345678901234567890123456789012
   helpLn(2, "TAKE TURNS ROLLING DICE");
   helpLn(2, "UP TO three TIMES A turn");
@@ -145,7 +179,22 @@ void showHelpScreen() {
   drawTextAlt(WIDTH/2-9,1,"scoring your rolls");
   drawLine(WIDTH/2-9,2,18);
 
-  #if WIDTH < 40
+  #ifdef HELP_NARROW
+  hy=4;centerTextAlt(hy, "upper scores");
+  hy++;drawText(2,hy, "add dice matching the");
+  hy++;drawText(2,hy, "number rolled.");
+  hy+=2;centerTextAlt(hy, "upper bonus");
+  helpLn(1, "63+ IN UPPER SCORES A");
+  helpLn(1, "bonus OF 35 POINTS.");
+  hy+=2;centerTextAlt(hy, "bottom scores");
+  hy++;
+  helpLn(1, "set   - x OF A KIND");
+  helpLn(1, "house - FULL HOUSE");
+  helpLn(1, "run   - RUN, EG 12345");
+  helpLn(1, "count - ADD ALL DICE");
+  helpLn(1, "      - 5 OF A KIND");
+  drawFujitzee(1,hy);
+  #elif WIDTH < 40
   hy=4;centerTextAlt(hy, "upper scores");
   hy+=2;drawText(2,hy, "add dice matching the");
   hy++;drawText(2,hy, "number rolled.");
@@ -237,8 +286,14 @@ void showPlayerGroupScreen() {
       drawBox(WIDTH/2-10,0,18,1);
       drawTextAlt(WIDTH/2-9,1,"LOCAL PLAYER SETUP");
       
+#ifdef NARROW_SCREEN
+      centerText(5,"up to 4 players can");
+      centerText(6,"play on one system,");
+      centerText(7,"sharing controls");
+#else
       centerText(5,"up to 4 players can play on");
       centerText(7,"one system, sharing controls");
+#endif
 
       centerTextAlt(10,"PRESS 1-4 TO EDIT PLAYER");
 
@@ -315,11 +370,15 @@ void showPlayerNameScreen(uint8_t p) {
   centerText(16,  "at least 2 letters.");
 
   if (canDelete) {
+#ifdef NARROW_SCREEN
+    centerTextAlt(20,"PRESS / TO REMOVE");
+#else
     centerTextAlt(20,"to REMOVE player, press  ");
     drawText(WIDTH/2+12,20,"/"); 
+#endif
   }
   
-  drawBox(WIDTH/2-5,10,PLAYER_NAME_MAX+1,1);
+  drawBox(WIDTH/2-5,NAME_BOX_ROW,PLAYER_NAME_MAX+1,1);
 
   // Copy name to local buffer in case 
   playerName=prefs.localPlayer[p].name;
@@ -334,7 +393,7 @@ void showPlayerNameScreen(uint8_t p) {
 #endif
   while (true) {
 
-    while (!inputFieldCycle(WIDTH/2-4, 11, PLAYER_NAME_MAX, tempBuffer)) {
+    while (!inputFieldCycle(WIDTH/2-4, NAME_BOX_ROW+1, PLAYER_NAME_MAX, tempBuffer)) {
 
       // Check if we are deleting this player (hitting / or cancelling a new player)
       if (canDelete && (
@@ -375,7 +434,11 @@ void showPlayerNameScreen(uint8_t p) {
     duplicateNames=false;
     for(i=0;i<prefs.localPlayerCount;i++) {
       if (i != p && strcmp(tempBuffer, prefs.localPlayer[i].name)==0) {
+#ifdef NARROW_SCREEN
+        centerTextAlt(13,  "that name is taken!");
+#else
         centerTextAlt(13,  "that name already exists!");
+#endif
         soundRelease();
         duplicateNames=true;
         break;
@@ -466,9 +529,12 @@ void showWelcomeScreen() {
 }
 
 
-#define TWID 26
+#define TWID TABLE_W
 #define RMAR WIDTH/2+TWID/2
 #define LMAR WIDTH/2-TWID/2
+#ifndef LOBBY_MARK_X
+#define LOBBY_MARK_X LMAR-2
+#endif
 
 static uint8_t lobbyTableIndex;
 
@@ -485,7 +551,7 @@ static void redrawLobbyCursor(int8_t dy) {
   strcpy(nameBuf, t->name);
   strcpy(playersBuf, t->players);
   row = 9 + lobbyTableIndex * 2;
-  drawBlank(LMAR-2, row);
+  drawBlank(LOBBY_MARK_X, row);
   LOBBY_UNSEL_TEXT(LMAR, row, nameBuf);
   LOBBY_UNSEL_TEXT(RMAR-5, row, playersBuf);
 
@@ -497,7 +563,7 @@ static void redrawLobbyCursor(int8_t dy) {
   strcpy(nameBuf, t->name);
   strcpy(playersBuf, t->players);
   row = 9 + lobbyTableIndex * 2;
-  drawIcon(LMAR-2, row, ICON_MARK);
+  drawIcon(LOBBY_MARK_X, row, ICON_MARK);
   LOBBY_SEL_TEXT(LMAR, row, nameBuf);
   LOBBY_SEL_TEXT(RMAR-5, row, playersBuf);
 }
@@ -520,7 +586,11 @@ void showTableSelectionScreen() {
       strcat(tempBuffer, prefs.localPlayer[0].name);
       centerTextAlt(18, tempBuffer);
 #ifndef SINGLE_LOCAL_PLAYER
+#ifdef NARROW_SCREEN
+      centerTextAlt(20, "p: ADD LOCAL PLAYERS");
+#else
       centerTextAlt(20, "PRESS p TO ADD LOCAL PLAYERS");
+#endif
 #endif
       
       #ifdef COLOR_TOGGLE
@@ -546,7 +616,7 @@ void showTableSelectionScreen() {
       }
     }
     waitvsync();
-    centerText(12, "      refreshing game list..      ");
+    centerText(12, TABLE_REFRESH_TEXT);
     drawLogo(WIDTH/2-5,0);
     
     centerText(4, "choose a game to join");
@@ -569,9 +639,12 @@ void showTableSelectionScreen() {
         LOBBY_UNSEL_TEXT(k, j, table->players);
         LOBBY_UNSEL_TEXT(LMAR,j, table->name);
         
+#ifndef NARROW_SCREEN
+        // (24 columns: no room beside a long name, and the count says it)
         if (table->players[0]>'0') {
           drawIcon(k-2, j, ICON_PLAYER);
         }
+#endif
       }
     } else {
       centerText(12, "no servers are available");
@@ -594,7 +667,7 @@ void showTableSelectionScreen() {
     while (!input.trigger || !clientState.tables.count) {
 
       if (clientState.tables.count) {
-        drawIcon(LMAR-2,9+lobbyTableIndex*2, altChip<50 ? ICON_MARK : ICON_MARK_ALT);
+        drawIcon(LOBBY_MARK_X,9+lobbyTableIndex*2, altChip<50 ? ICON_MARK : ICON_MARK_ALT);
       }
 
       waitvsync();
@@ -609,7 +682,7 @@ void showTableSelectionScreen() {
           break;
         }
       } else if (input.key == 'r' || input.key =='R') {
-        drawBlank(LMAR-2,9+lobbyTableIndex*2);
+        drawBlank(LOBBY_MARK_X,9+lobbyTableIndex*2);
         break;
 #ifdef COLOR_TOGGLE
       } else if (input.key == 'c' || input.key =='C') {
@@ -716,6 +789,9 @@ void showInGameMenuScreen() {
     #ifdef COLOR_CYCLE
     y = HEIGHT/2-5;
     drawBox(INGAME_MENU_X-2,y-2,19,11);
+    #elif defined(MENU_Y)
+    y = MENU_Y;
+    drawBox(INGAME_MENU_X-2,y-2,19,9);
     #else
     y = HEIGHT/2-3;
     drawBox(INGAME_MENU_X-2,y-2,19,9);
@@ -729,10 +805,15 @@ void showInGameMenuScreen() {
     drawTextAlt(INGAME_MENU_X,y+=2, prefs.disableSound ?  MENU_SOUND_OFF_TEXT : MENU_SOUND_ON_TEXT);
     drawTextAlt(INGAME_MENU_X,y+=2, MENU_ESC_TEXT); 
     
+#ifdef NARROW_SCREEN
+    centerTextAlt(y+6, "CURRENTLY AT");
+    CENTER_SERVER_TEXT(y+7, clientState.game.serverName);
+#else
     strcpy(tempBuffer,  "CURRENTLY AT ");
     strcat(tempBuffer, clientState.game.serverName);
 
     CENTER_SERVER_TEXT(y+6, tempBuffer);
+#endif
     clearCommonInput();
     i=1;
     while (i==1) {

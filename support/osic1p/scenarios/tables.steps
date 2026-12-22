@@ -1,0 +1,7 @@
+; The table list, from the boot (a name and the help seen, in the prefs)
+wait "CHOOSE A GAME" 120
+wait "AI ROOM" 60
+sleep 3
+shot @/tables.ppm
+dump
+pass

@@ -1,0 +1,35 @@
+; Held keys, recorded (RUNNER=an osi_headless with recstart/recstop): . along
+; the dice, U up the scores, D down the table list, 3 s each; each move clicks,
+; so the clicks in each recording give the rate
+wait "CHOOSE A GAME" 120
+wait "AI ROOM" 60
+sleep 2
+type D
+sleep 1
+type \r
+wait "PRESS RETURN TO TOGGLE" 60
+sleep 1
+type \r
+wait "YOUR TURN" 180
+sleep 4
+recstart @/hold-dice.wav
+key . 3
+sleep 0.5
+recstop
+sleep 1
+recstart @/hold-score.wav
+key U 3
+sleep 0.5
+recstop
+key ESC 0.3
+wait "QUIT TABLE" 20
+sleep 1
+type Q
+wait "CHOOSE A GAME" 60
+wait "AI ROOM" 60
+sleep 2
+recstart @/hold-list.wav
+key D 3
+sleep 0.5
+recstop
+pass

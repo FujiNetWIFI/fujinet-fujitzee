@@ -20,6 +20,7 @@ Fujitzee is a clone of the popular Yahtzee dice game.
 * **TRS-80 Model II** *(Pickles & Trout CP/M)*
 * **TRS-80 Model 4/4P** *(LS-DOS 6.3, fujinet-nio or FujiNet over RS-232)*
 * **ZX Spectrum** *(48K, 128K, +2, +2A, +3, with the FujiNet ZX Spectrum card)*
+* **Ohio Scientific Challenger 1P** *(and Superboard II, with the C1P FujiNet card)*
 * *Please contribute to add more!*
 
 ### To build
@@ -341,3 +342,26 @@ The server defaults to little-endian values for 16 bit values. To request big-en
 Please visit the server page for general Api information:
 
 https://github.com/FujiNetWIFI/servers/tree/main/fujinet-game-system/fujitzee/server#readme
+
+### To build: *Ohio Scientific Challenger 1P*
+
+The shared C core with cc65, with the platform layer in `src/osic1p/`,
+against a fujinet-lib with the `osic1p` target (not on its main branch yet, so
+not in `PLATFORMS`):
+
+```
+make FUJINET_LIB=<that checkout> osic1p-dist   # -> build/osic1p/fujitzee.65d
+```
+
+The disk holds two programs, the stock 24x24 screen and the Series 2's 48x12,
+and a boot track that loads the one the card's CONFIG saved. Both draw the
+same 24x24 board; 48x12 shows it folded, the upper scores on the left half and
+the lower scores and the dice on the right. A 630 board colors it (the dice
+white tiles, the player to move's column grey) and plays the sounds. The
+program runs from $1000 to about $7750, so it needs the card's RAM on.
+[support/osic1p/README.md](support/osic1p/README.md) has the look and the test
+rig.
+
+Keys: `,` `.` `U` `D` (or `-` `=`) move, **RETURN** or **SPACE** selects,
+keeps, rolls and scores, and **ESC** opens the menu. **Q** at the table list
+puts CONFIG back and restarts the ROM, whose D boots it.

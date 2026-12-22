@@ -19,6 +19,7 @@
 #include "../model2/vars.h"
 #include "../model4/vars.h"
 #include "../zxspectrum/vars.h"
+#include "../osic1p/vars.h"
 
 // Default vars (covers most platforms). A platform without a keyboard
 // overrides these with the names of its buttons.

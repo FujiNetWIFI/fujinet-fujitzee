@@ -1,0 +1,30 @@
+; The sounds, recorded (RUNNER=an osi_headless with recstart/recstop): the list's
+; cursor, joining, the countdown, the turn, keeping and letting go of a die,
+; the roll button, the roll, the score cursor and a score
+wait "CHOOSE A GAME" 120
+wait "AI ROOM" 60
+sleep 2
+recstart @/sound.wav
+sleep 1
+type D
+sleep 1
+type \r
+wait "PRESS RETURN TO TOGGLE" 60
+sleep 1
+type \r
+wait "YOUR TURN" 180
+sleep 3
+type \r
+sleep 1
+type \r
+sleep 1
+type ,
+sleep 1
+type \r
+sleep 4
+type U
+sleep 1
+type \r
+sleep 3
+recstop
+pass
