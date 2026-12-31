@@ -32,9 +32,8 @@ main branch, which it clones into `_cache/`. `make <platform>` builds one.
 ### To build: *CoCo*
 
 ```
-make coco          # -> r2r/coco/fujitzee.dsk, CoCo 1/2
-make coco3         # -> r2r/coco/fujitzee.dsk, CoCo 3
-make coco-dist     # -> r2r/coco/fujitzee.dsk, both, with a loader that picks one
+make coco          # -> r2r/coco/fujitzee.dsk, both, with a loader that picks one
+make coco3         # -> r2r/coco/fujitzee.dsk, CoCo 3 only
 ```
 
 ### To build: *Coleco Adam*
