@@ -1,0 +1,13 @@
+name: Disks
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  disks:
+    uses: FozzTexx/MekkoGX/.github/workflows/build-disks.yml@main
+    permissions:
+      contents: write
