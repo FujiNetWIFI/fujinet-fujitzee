@@ -1,6 +1,6 @@
 ; fzcore.inc -- the contents of the fixed half.
 ;
-; $1800-$1F1F is the cartridge's mailbox -- text planes, reply window, control
+; $1800-$1F1F is the cartridge's mailbox -- the old text planes, reply window, control
 ; page, TX page, status -- and the cartridge paints it. The client owns
 ; $1F20-$1FFB, which fuji_mailbox.h calls the fixed tail, plus the vectors.
 ;
@@ -31,26 +31,28 @@
 ; ---------------------------------------------------------------------------
 ; FZGOTO -- select bank A and enter it at $1000.
 ;
-; `sta FNRSEL,x` is the documented-safe indexed form: the base low byte is $00
-; so the index cannot carry, which means the dummy read STA abs,X always
-; performs lands on the same address as the write.
-        clc
-        adc     #FH_BANK
-        tax
-        sta     FNRSEL,x
-; RESET THE STACK. A bank switch is a JUMP and nothing ever returns through
-; one, so every switch abandons whatever return addresses were on the stack --
-; and the switches here are taken from inside APPVBL, which DLOOP reaches with
-; a JSR. Battleship leaked two bytes per poll, a poll every ninety frames, and
-; after thirty-five of them the stack had grown down out of its region and was
-; overwriting the entry code, so a bank dispatched on the low byte of a return
-; address.
+; RESET THE STACK FIRST. A bank switch is a JUMP and nothing ever returns
+; through one, so every switch abandons whatever return addresses were on the
+; stack -- and the switches here are taken from inside APPVBL, which DFRAME
+; reaches with a JSR. Battleship leaked two bytes per poll, a poll every ninety
+; frames, and after thirty-five of them the stack had grown down out of its
+; region and was overwriting the entry code, so a bank dispatched on the low
+; byte of a return address.
 ;
-; The store above has already switched the bank, but these instructions are
-; fetched from the FIXED tail, which is not banked, so they still execute.
+; KGO is the same switch WITHOUT the reset: the display's way into the
+; kernel's banks, with S already the kernel's (fzdisp36.inc).
+;
+; `sta FNRSEL+FH_BANK,x` is the documented-safe indexed form: the base low
+; byte is $80 and a bank is below $20, so the index cannot carry and the dummy
+; read STA abs,X always performs lands on the same address as the write.
         ldx     #$FF
         txs
+KGO:    tax
+        sta     FNRSEL+FH_BANK,x
         jmp     $1000
+        IF      KGO<>FZGOTO+3
+        FATAL   "KGO must be FZGOTO's tax"
+        ENDIF
 
 ; ---------------------------------------------------------------------------
 ; The shared transport.
@@ -72,21 +74,8 @@ FNRW:   sta     FNRSEL,x
         sta     FNCMT
         rts
 
-; FNARM -- open the decode gate. Two stores, in order, carrying two specific
-; values; nothing in the control page decodes until they arrive.
-FNARM:  lda     #FNAM1
-        sta     FNRSEL+FH_ARM1
-        lda     #FNAM2
-        sta     FNRSEL+FH_ARM2
-        rts
-
-; FNCHK -- Z set if a FujiNet cartridge is answering.
-FNCHK:  lda     FNMAG0
-        cmp     #'F'
-        bne     FNCHK1
-        lda     FNMAG1
-        cmp     #'N'
-FNCHK1: rts
+; FNARM and FNCHK live in bank 0, the one caller of each, and FNGO in bank 4:
+; the frame engine took their room.
 
 ; FNBEG -- begin a transaction described by FNDEV / FNCMD / FNNPR.
 ; Rewinds the TX stream LAST, so parameters may be appended immediately.
@@ -124,48 +113,6 @@ FNPW:   pha
         sta     FNTX
         rts
 
-; FNGO -- commit and wait. Returns A = FNE* (0 = the transaction completed).
-;
-; THE RULE EVERY PORT IN THIS FAMILY LEARNED THE HARD WAY: the next sequence
-; number comes from the CART'S OWN persisted ACKSEQ + 1, never from a counter
-; in RAM. A console RESET restarts this client and re-zeroes its variables but
-; does NOT reset the cartridge -- there is no reset line on the connector at
-; all, and the RESET switch is a bit in a RIOT register the cart never sees.
-; A program-local counter would restart at 1, collide with a sequence already
-; answered, and every later transaction would be dropped in silence.
-;
-; net.inc has a twin of this, NPGO, which spends the wait DRAWING FRAMES. This
-; one is for the transactions taken on a screen nobody is looking at -- the
-; appkey reads, and /tables on the way into the lobby.
-FNGO:   lda     FNACKS
-        clc
-        adc     #1
-        bne     FNGO1
-        lda     #1              ; 0 is reserved as "never used"
-FNGO1:  sta     FNSEQ
-        ldx     #FR_SEQ
-        jsr     FNRW            ; launching it is this single commit
-        lda     FNTMO
-        sta     FNCNT
-FNGO2:  ldy     #0
-FNGO3:  ldx     #0
-        ; ACKSEQ is published LAST, after the reply, its length and the error
-        ; code are all in place, so a match means everything behind it is
-        ; already readable.
-FNGO4:  lda     FNACKS
-        cmp     FNSEQ
-        beq     FNGO5
-        dex
-        bne     FNGO4
-        dey
-        bne     FNGO3
-        dec     FNCNT
-        bne     FNGO2
-        lda     #FNEWAIT
-        rts
-FNGO5:  lda     FNERR
-        rts
-
 ; FNACK -- 0 on success, FNENAK if the server said no.
 FNACK:  lda     FNRCMD
         cmp     #$06
@@ -187,10 +134,34 @@ FNROWA: sta     FNRSEL+FH_TROW
 FNCHR:  sta     FNRSEL+FH_TCHR
         rts
 
-; FNENDR -- render the composed row.
-FNENDR: lda     #0
+; FNENDR -- render the composed row, in colour FZINK. Keeps X and Y.
+;
+; It is a frame-engine CHECKPOINT: composing is the long work that runs past
+; the mark, and a blank frame has to be timed from the mark, not from whenever
+; the work happens to end.
+;
+; Then it WAITS for the cartridge to take the row: FNBTXG's bit 7 flips once
+; it has. The cart has one row buffer, and a next row begun before it has
+; copied this one out writes over it -- which happens on a real cart while it
+; is rebuilding the kernel's code, and never in MAME, which renders the row on
+; the spot. Not while a transaction is out: the cart defers rows until it is
+; back, so nothing is composed then. At most 256 polls.
+FNENDR: jsr     FNFCHK
+        lda     FNBTXG
+        sta     FZGEN
+        lda     FZINK
         sta     FNRSEL+FH_TEND
-        rts
+        lda     FNACKS
+        cmp     FNSEQ
+        bne     FNEN9
+        lda     #0
+        sta     FZGCNT
+FNEN1:  lda     FNBTXG
+        eor     FZGEN
+        bmi     FNEN9
+        dec     FZGCNT
+        bne     FNEN1
+FNEN9:  rts
 
 ; FNSPC -- append A spaces.
 FNSPC:  tax
@@ -200,13 +171,47 @@ FNSPC1: lda     #' '
         bne     FNSPC1
         rts
 
+; -----------------------------------------------------------------------
+; The frame engine. DFRAME (fzdisp36.inc, in every bank) does the picture;
+; these two are shared because the waits in every bank have to keep the frames
+; going.
+
+; NEWFRM -- VSYNC and the start of the blanking. The leading WSYNC is the last
+; line of the overscan DFRAME just ran. Returns with VBLANK set and the timer
+; running to the mark.
+NEWFRM: sta     WSYNC
+        lda     #2
+        sta     VSYNC
+        sta     WSYNC
+        sta     WSYNC
+        sta     WSYNC
+        lda     #0
+        sta     VSYNC
+        lda     #2
+        sta     VBLANK
+        lda     #VBTIM-VBTMIN
+        sta     TIM64T
+        rts
+
+; FNFCHK -- frames through long work. Call it often from anything that can run
+; past the mark. At the mark the frame turns blank and its end is timed; at
+; the end, NEWFRM. Keeps X and Y. A is lost.
+FNFCHK: bit     TIMINT
+        bpl     FNFC9
+        lsr     FRMPH           ; the blank frame is over
+        bcs     NEWFRM
+        inc     FRMPH
+        lda     #BLKT
+        sta     T1024T
+FNFC9:  rts
+
 ; ---------------------------------------------------------------------------
 ; FZCOLD -- power-on and RESET.
 ;
-; Deliberately TINY. Everything a cold start has to do -- clear the RAM, blank
-; the screen, empty the cartridge's four path buffers -- is done by bank 0,
-; because the tail is 220 bytes and the transport and text primitives want
-; most of them. All that has to be here is what cannot be anywhere else: the
+; Deliberately TINY. Everything a cold start has to do -- clear the RAM, turn
+; the kernel on, empty the cartridge's four path buffers -- is done by bank 0,
+; because the tail is 220 bytes and the transport, the text primitives and the
+; frame engine want all but eight of them. All that has to be here is what cannot be anywhere else: the
 ; arming pair, because banking is a control-page operation and that page
 ; decodes nothing until an ordered pair of stores carrying two specific values
 ; arrives, and the bank switch itself.
@@ -222,6 +227,9 @@ FZCOLD: sei
 ; player record.
         lda     #ENCOLD
         sta     FZENT
+; The first FNFCHK must find the timer expired, so the first blank frame
+; starts the engine: the console's RIOT comes up in any state.
+        sta     TIM1T
         lda     #FNAM1
         sta     FNRSEL+FH_ARM1
         lda     #FNAM2

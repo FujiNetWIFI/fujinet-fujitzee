@@ -3,12 +3,12 @@
 ; Entered from the network bank the moment a reply has landed and validated.
 ; Every edge in the game is decided here, once, in one vblank: which die
 ; rattles, whose card is on screen, which row a bot just took and is being
-; held up, where the cursor goes, which rows are green, and which cue plays.
+; held up, where the cursor goes, and which cue plays. It draws nothing: the
+; composer (bank 5) and the tray (bank 1) draw what this decides.
 ;
 ; IT IS A BANK OF ITS OWN because the card bank came in 507 bytes over with it
 ; in. A bank is 2048 bytes whatever the image is, so that was not something a
-; bigger image could fix -- the work had to be split, and splitting it is what
-; took the image from seven banks to fifteen.
+; bigger image could fix -- the work had to be split.
 
         CPU     6502
         INCLUDE "vcs.inc"
@@ -16,35 +16,33 @@
         INCLUDE "fzdefs.inc"
         INCLUDE "../build/tail.inc"
 FZBANK  EQU     BANKEDG
-FZHASDIC EQU    1
-FZHASINP EQU    1               ; unused now: disp.inc scans unconditionally
 FZHASUI EQU     1               ; the shadow and the diff
 FZHASSCR EQU    0
 FZHASPICK EQU   1               ; the cursor parks on the best open row
-FZHASCLS EQU    1               ; a class change blanks what it is leaving
-FZHASSTR EQU    1               ; DICEHUD's ROLL tile
+FZHASCLS EQU    0
+FZHASSTR EQU    0
 FZHASRPL EQU    0
 FZHASED EQU     0
 FZHASDEC EQU    0
 FZHASNET EQU    0
-FZHASHUD EQU    1               ; the hold markers and the ROLL tile
+FZHASHL EQU     0               ; it decides FZHL; the game bank applies it
 FZHASCUE EQU    1               ; this bank starts cues
 SNDLAST EQU     SN_BOT          ; the reveal's falling pair is the last cue
                                 ;   this bank can fire
 
         ORG     $1000
 
-; Entered BETWEEN frames, so DFRAME waits out the overscan the network bank
-; armed. The edges are done in the first hook rather than here, because two
-; SCSCANs and a compose do not fit in an overscan and the vblank is bigger.
+; Entered BETWEEN frames, after the network bank has spent part of this
+; vblank reading and checking the reply. So the frame in hand is drawn without
+; a hook, and the edges get the whole of the next one: two SCSCANs and a
+; cursor search are most of a vblank.
 EENTRY: lda     #0
         sta     FZREDRW
+        jsr     DFRUN
         jmp     DLOOP
 
-; TWO PASSES, not one. The edges alone are two SCSCANs -- each walking
-; sixteen score words through a sixteen-bit pointer -- a screen blank and a
-; cursor search, and staging the tray on top of that ran the vblank to 270
-; lines. The tray is a frame of its own.
+; TWO PASSES, not one: the edges, and then the shadow, which is the other
+; SCSCAN. Both in one vblank ran it past the mark.
 APPVBL: lda     FZREDRW
         bne     EDG1
         inc     FZREDRW
@@ -52,13 +50,7 @@ APPVBL: lda     FZREDRW
 EDG1:   cmp     #1
         bne     EDONE
         inc     FZREDRW
-        jsr     CESTAGE         ; the shadow, which is the other SCSCAN
-        lda     FZCLS
-        cmp     #CLPLAY
-        bne     EDG2
-        jsr     DSTAGE
-        jmp     DICEHUD
-EDG2:   rts
+        jmp     CESTAGE
 
 EDONE:  lda     #ENGAME
         sta     FZENT
@@ -79,8 +71,6 @@ CEDGE:
         cmp     FZPRVCL
         beq     CE1
 CECLR:  jsr     SHADALL
-        jsr     FNCLS           ; the text planes survive a bank switch, so a
-                                ;   class change must blank what it is leaving
         lda     #$FF
         sta     FZPRVAC
         sta     FZPRVRL
@@ -156,16 +146,13 @@ CE2B:
         beq     CE5
 ; Point the view at them, hold the row up, and hold the poll off while it is
 ; read. The reveal's hold IS the poll being deferred: one counter, one
-; meaning. The highlight is a COLOUR the seam line was going to write anyway,
-; which is why holding up a bot's row costs two bytes and no kernel time.
+; meaning. The highlight is that row's background, which the game bank sets.
         lda     FZPRVAC
         sta     FZVIEW
-        lda     FZREVSL
-        jsr     EDGIX
+        ldx     FZREVSL
+        lda     SLOTROW,x
         cmp     #$FF
         beq     CE5
-        clc
-        adc     #RCARD0
         sta     FZHL
         lda     #CCURSOR
         sta     FZHLC
@@ -199,13 +186,24 @@ CE7:    lda     FZACT
         sta     FZVIEW
 CE7A:
 
-; When the last roll has gone, park the cursor on the highest-paying open row:
-; fire, fire, fire, fire then plays a legal, if artless, game.
-CE8:    lda     FZMYTRN
+; When the last roll lands, park the cursor on the highest-paying open row, ON
+; THE CARD: fire, fire, fire, fire then plays a legal, if artless, game.
+;
+; ONCE, on the roll edge, and not on every poll with no rolls left. This ran
+; every poll of your turn, ~4 s apart, and never crossed to the card: the
+; parked row was not shown, and a row the player had walked to snapped back to
+; it at the next poll. FZCMOD is the roll edge, set above when a roll has
+; landed (or the screen was cleared, which reset the cursor to ROLL anyway).
+CE8:    lda     FZCMOD
+        beq     CE9
+        lda     FZMYTRN
         beq     CE9
         lda     FZRLEFT
         bne     CE9
         jsr     PICKBEST
+        lda     #1
+        sta     FZUIMD
+        sta     FZTRAYD         ; the tray drops its brackets
 CE9:
 ; The cursor's own highlight, unless a reveal has taken it.
         lda     FZREVSL
@@ -217,20 +215,12 @@ CE9:
         beq     CE10
         lda     FZUIMD
         beq     CE10
-        lda     FZSCUR
-        jsr     EDGIX
-        cmp     #$FF
-        beq     CE10
-        clc
-        adc     #RCARD0
+        lda     FZSCUR          ; the cursor is a row already
         sta     FZHL
         lda     #CCURSOR
         sta     FZHLC
-; GRNBLD is NOT called here: the potential mask is about the card, and the
-; card bank builds it in the same pass it draws the name row.
-;
-; The tray is staged in the NEXT pass, not here: see APPVBL.
-;
+; Which rows are green is the composer's: it works each one out as it draws
+; it.
 CE10:   rts
 
 ; ---- staging the shadow, in the NEXT pass ----
@@ -255,19 +245,6 @@ CES1:   lda     #$FF
         rts
 
 
-; EDGIX -- the card ROW for score slot A, or $FF. card.inc has the same table
-; under the name CARDIX; carrying a copy of fifteen bytes and six instructions
-; is cheaper than carrying the rest of card.inc to reach it.
-EDGIX:  ldx     #NCARDR-1
-EDIX1:  cmp     ECSLOTS,x
-        beq     EDIX2
-        dex
-        bpl     EDIX1
-        lda     #$FF
-        rts
-EDIX2:  txa
-        rts
-
 ; EDTURNRS -- a fresh turn: the cursor back on ROLL, because rolling is always
 ; the first move. turn.inc has the same ten bytes under the name TURNRS; this
 ; bank does not carry the rest of turn.inc to reach them.
@@ -275,25 +252,14 @@ EDTURNRS: lda   #0
         sta     FZUIMD
         lda     #NDICE
         sta     FZDCUR
-        lda     #SCONES
+        lda     #RCARD0
         sta     FZSCUR
         rts
-ECSLOTS: DB     0,1,2,3,4,5,$FF,8,9,10,11,12,13,14,$FE
 
         INCLUDE "fzlib.inc"
         INCLUDE "state.inc"
         INCLUDE "dice.inc"
         INCLUDE "sound.inc"
-        INCLUDE "disp.inc"
-
-        IF      * > FZART
-        ERROR   "fzedge: code overflows into the reserved top page"
-        ENDIF
-
-        INCLUDE "diceart.inc"
-
-        ORG     FZBGTA
-FZBGT:  DB      CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG
-        DB      CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG,CBG
+        INCLUDE "fzdisp36.inc"
 
         END

@@ -5,8 +5,8 @@
 ;
 ; Transcribed from fujinet-firmware/pico/atari-2600/testrom/fujilib.inc by way
 ; of the 5 Card Stud port. Trimmed to what this program uses -- there is no
-; boot, no ROM swap, no directory -- plus the two waits (FNENDW, FNBLIT) that
-; make a burst of cartridge work safe on hardware as well as in emulation.
+; boot, no ROM swap, no directory -- plus the wait (FNBLIT) that makes a burst
+; of cartridge work safe on hardware as well as in emulation.
 ;
 ; TWO RULES ABOUT THE CONTROL PAGES, both enforced by tools/checkrom.py:
 ;
@@ -23,9 +23,9 @@
 ;   STA/STX/STY, and never an indirect store anywhere, because an indirect
 ;   store performs a read at the address it writes.
 
-; The transport core -- FNRW, FNARM, FNCHK, FNBEG, FNPB, FNPW, FNGO and
-; FNACK -- is NOT here. It lives in the fixed tail (src/fzcore.inc, assembled
-; by bstail.asm) and the banks reach it through build/tail.inc.
+; The transport core -- FNRW, FNBEG, FNPB, FNPW and FNACK -- is NOT here. It
+; lives in the fixed tail (src/fzcore.inc, assembled by fztail.asm) and the
+; banks reach it through build/tail.inc. FNGO is fzname.asm's, its one caller.
 ;
 ; That is worth the build machinery. Every bank is 2048 bytes and carries its
 ; own copy of everything it calls, so a byte in this file costs three; the
@@ -33,32 +33,39 @@
 ; move it needed. The fixed tail at $1F20-$1FFB is the one region every bank
 ; sees at the same address, which is what makes sharing possible at all.
 
+        IF      FZBANK=BANKLOB
+; FNCHK -- Z set if a FujiNet cartridge is answering. The cold start is its
+; one caller.
+FNCHK:  lda     FNMAG0
+        cmp     #'F'
+        bne     FNCHK1
+        lda     FNMAG1
+        cmp     #'N'
+FNCHK1: rts
+        ENDIF
+
 ; -----------------------------------------------------------------------
-; Text, composed by the cartridge.
+; Text, composed by the cartridge for its 36-column kernel.
 ;
 ; FNROWA, FNCHR, FNENDR and FNSPC are in the fixed tail with the transport:
-; every bank composes text, and four bytes apiece times seven banks is worth
-; one copy. FNCLS is NOT -- it was, until the trampoline needed three bytes
-; for the stack reset and the tail was exactly full.
+; every bank composes text. A row ends where its text does -- the cartridge
+; fills the rest of the 36 columns with spaces -- and FNENDR gives it the
+; colour in FZINK.
 
         IF      FZHASCLS
-; FNCLS -- blank every text row.
+; FNCLS -- blank every text row, in colour FZINK.
 ;
-; THE TEXT PLANES ARE CARTRIDGE STATE AND SURVIVE A BANK SWITCH, so a screen
-; that simply does not paint a row inherits whatever the previous screen left
+; THE ROWS ARE CARTRIDGE STATE AND SURVIVE A BANK SWITCH, so a screen that
+; simply does not paint a row inherits whatever the previous screen left
 ; there. Every full redraw starts here rather than each bank tracking which
 ; rows it owns -- that is exactly the bookkeeping that goes wrong when a menu
 ; of a different length opens over a screen of a different shape.
 FNCLS:  ldx     #0
 FNCLS1: txa
         jsr     FNROWA
-        txa
-        pha
-        jsr     FNENDW          ; the real cart has ONE row slot: wait for it
-        pla
-        tax
+        jsr     FNENDR          ; keeps X; waits for the cart to take the row
         inx
-        cpx     #FNTROW
+        cpx     #K36ROW
         bcc     FNCLS1
         rts
         ENDIF
@@ -67,12 +74,16 @@ FNCLS1: txa
         IF      FZHASSTR
 ; FNSTRA -- append the NUL-terminated string at FNPTRL/FNPTRH to the row
 ; being composed, without ending it. Clobbers Y.
+;
+; A frame-engine checkpoint every character, as FNCHRK is: a long string
+; composed past the mark would otherwise start its blank frame late, and the
+; frame runs that much long.
 FNSTRA: ldy     #0
 FNSA1:  lda     (FNPTRL),y
         beq     FNSA2
-        sta     FNRSEL+FH_TCHR
+        jsr     FNCHRK
         iny
-        cpy     #FNTCOL
+        cpy     #K36COL
         bne     FNSA1
 FNSA2:  rts
 
@@ -81,6 +92,24 @@ FNSA2:  rts
 FNSTRP: stx     FNPTRL
         sty     FNPTRH
         jmp     FNSTRA
+
+; FNSROW -- the string at X (lo) / Y (hi) as the whole of row A, one column
+; in from the edge.
+FNSROW: jsr     FNROWA
+        lda     #' '
+        jsr     FNCHR
+        jsr     FNSTRP
+        jmp     FNENDR
+
+; FNCHRK -- FNCHR, and a frame-engine checkpoint. A 36-column row is several
+; scanlines of stores, so a loop that composes many of them past the mark has
+; to notice it inside the row, or the blank frame it starts runs that much
+; long. Keeps X and Y.
+FNCHRK: sta     FNRSEL+FH_TCHR
+        bit     TIMINT
+        bpl     FNCK9
+        jmp     FNFCHK
+FNCK9:  rts
 
         ENDIF
 
@@ -91,42 +120,55 @@ FNSETP: stx     FNPTRL
         sty     FNPTRH
         rts
 
-; FNENDW -- render the composed row and WAIT for it to land. FNBTXG is bumped
-; by the cartridge after the row is actually on the planes; a client that
-; goes on to the next row's characters before then, on hardware, hands the
-; render a row that is already being overwritten. In emulation the render is
-; done inside the store and the loop exits at once. Bounded, so a cartridge
-; that never answers costs a millisecond and not the frame.
-FNENDW: ldx     FNBTXG
-        lda     #0
-        sta     FNRSEL+FH_TEND
-        ldy     #0              ; 256 polls of 17 cycles, ~3.7 ms: the lobby's
-FNEW1:  cpx     FNBTXG          ;   bound, proven on a real cart
-        bne     FNEW2
-        nop
-        nop
-        dey
-        bne     FNEW1
-FNEW2:  rts
-
-; FNBLIT -- fire blit transform A and wait for FNBGEN to say it has landed,
-; for the same reason. A blit is a SINGLE-SLOT request on the cartridge --
-; there is no queue -- so the next one's argument stores would overwrite this
-; one's before it ran. Clobbers X and Y.
-FNBLIT: ldx     FNBGEN
+; FNBLIT -- fire blit transform A and wait for FNBGEN to say it has landed.
+; A blit is a SINGLE-SLOT request on the cartridge -- there is no queue -- so
+; the next one's argument stores would overwrite this one's before it ran.
+; In emulation the blit is done inside the store and the loop exits at once.
+; Clobbers X and Y.
+FNBLIT: pha
+        jsr     FNFCHK          ; a checkpoint: the cold start fires fifteen
+        pla                     ;   in a row, and in emulation none of them
+        ldx     FNBGEN          ;   ever reaches the wait below
         sta     FNRSEL+FH_BGO
         ldy     #0
 FNBL1:  cpx     FNBGEN
         bne     FNBL2
-        nop
-        nop
+        jsr     FNFCHK          ; the frames go on, blank, while it waits
         dey
         bne     FNBL1
 FNBL2:  rts
 
+        IF      FZHASHL
+; ---------------------------------------------------------------------------
+; HLSYNC -- put the highlight where FZHL says, in FZHLC: one row's background,
+; set by the cartridge, so moving it costs two blits and no text at all.
+;
+; ROW BACKGROUNDS ARE CARTRIDGE STATE. They survive a bank switch, which is
+; why FZHLA -- the row last highlighted -- is in zero page: whichever bank
+; moves the bar next is the one that puts the old row back. A screen that
+; wants no bar sets FZHL to $FF and calls this. Clobbers X and Y.
+HLSYNC: lda     FZHL
+        cmp     FZHLA
+        beq     HLS9
+        ldx     FZHLA
+        bmi     HLS1            ; nothing highlighted: nothing to put back
+        lda     #CBG
+        jsr     K36BGX
+HLS1:   ldx     FZHL
+        stx     FZHLA
+        bmi     HLS9
+        lda     FZHLC
+; K36BGX -- row X's background to colour A.
+K36BGX: stx     FNRSEL+FH_BDL
+        sta     FNRSEL+FH_BCNT
+        lda     #FB_K36BG
+        jmp     FNBLIT
+HLS9:   rts
+        ENDIF
+
 ; FNBARG -- the blit arguments: A = src low, X = dst low, Y = cnt; the two
-; high bytes are zero, which every playfield blit and every text blit here
-; wants. Nothing is fired.
+; high bytes are zero, which every text and colour blit here wants. The glyph
+; load is the one that does not, and sets its own. Nothing is fired.
 FNBARG: sta     FNRSEL+FH_BSL
         stx     FNRSEL+FH_BDL
         sty     FNRSEL+FH_BCNT
@@ -146,10 +188,14 @@ FNBARG: sta     FNRSEL+FH_BSL
 ; the reply window is repainted only by a SEQ commit or a slice select, so it
 ; is stable while the row is streamed, and the bytes go from the cartridge
 ; back to the cartridge without ever occupying any of the 128 bytes.
+; A checkpoint every character, as FNSTRA has.
 FNRPLA: lda     FNRPLY,x
         beq     FNRPA2
         sta     FNRSEL+FH_TCHR
-        inx
+        bit     TIMINT
+        bpl     FNRPA1
+        jsr     FNFCHK          ; keeps X and Y
+FNRPA1: inx
         dey
         bne     FNRPLA
         rts
@@ -208,71 +254,54 @@ FNWR2:  rts
 
         IF      FZHASDEC
 ; -----------------------------------------------------------------------
-; FZDEC -- print FZNUM0/FZNUM1 as decimal into the row being composed, in a
-; field of exactly A characters (1-5). Clobbers X and Y, and NOT FZTMP.
+; DEC3 -- FZNUM0/FZNUM1 (0-999) into the row being composed as exactly three
+; columns, right-aligned: leading zeros are spaces and the units digit always
+; prints. Clobbers X and Y.
 ;
-; Sixteen bits, because the wire's scores are u16 and a grand total runs past
-; 255. Repeated
-; subtraction against a table of powers of ten: five 16-bit subtracts is
-; smaller than any division, and there is no multiply on this machine.
-;
-; The field width picks the STARTING power, so a four-wide field prints
-; thousands down to units and nothing above. Every value field on this screen
-; is three wide and every number that reaches one is a score, so nothing here
-; can overflow it: the thirteen selectable categories cap at 50 and the three
-; computed totals at 999. Leading
-; zeros are spaces; the units digit always prints, so a pot of zero reads "0"
-; and not as an empty field. The field is always exactly A wide, which is what
-; makes a value that SHRINKS leave nothing behind it.
-FZDEC:  eor     #$FF            ; A = 5 - width, so the field width picks the
-        clc                     ;   first power of ten to use. No scratch cell
-        adc     #6              ;   at all: FZDEC once borrowed FZTMP for this
-        asl     a               ;   and silently ate its caller's loop index.
-        tax
-        lda     #0
-        sta     FZDGT
-FZD1:   lda     FZDGT
-        and     #$80            ; a new digit; significance is sticky
-        sta     FZDGT
-FZD2:   lda     FZNUM0          ; num -= power, sixteen bits, while it fits
+; Every number on this screen fits: the thirteen categories cap at 50 and a
+; running total at 375. Three digits by repeated subtraction, the hundreds in
+; sixteen bits and the rest in eight, is a few hundred cycles -- the old
+; five-power FZDEC was the most expensive thing in a seat row.
+DEC3:   ldx     #0              ; the hundreds
+DEC31:  lda     FZNUM0
         sec
-        sbc     FZPOW10,x
+        sbc     #100
         tay
         lda     FZNUM1
-        sbc     FZPOW10+1,x
-        bcc     FZD3            ; it did not fit: this digit is done
+        sbc     #0
+        bcc     DEC32
         sta     FZNUM1
         sty     FZNUM0
-        inc     FZDGT           ; a digit is 0-9, so this cannot reach bit 7
-        jmp     FZD2
-FZD3:   lda     FZDGT
-        and     #$0F
-        bne     FZD4            ; a significant digit
-        cpx     #8              ; the units digit prints even as a zero
-        beq     FZD4
-        bit     FZDGT           ; bit 7 into N
-        bpl     FZD5            ; still leading: emit a space
-FZD4:   lda     FZDGT
-        ora     #$80
-        sta     FZDGT
-        and     #$0F
-        clc
+        inx
+        bne     DEC31
+DEC32:  lda     FZNUM0          ; < 100 now
+        ldy     #0              ; the tens
+DEC33:  cmp     #10
+        bcc     DEC34
+        sbc     #10             ; carry is set
+        iny
+        bne     DEC33
+DEC34:  sta     FZDGT           ; the units
+        txa
+        bne     DEC35
+        lda     #' '-'0'        ; no hundreds: a space
+DEC35:  clc
         adc     #'0'
-        jmp     FZD6
-FZD5:   lda     #' '
-FZD6:   sta     FNRSEL+FH_TCHR
-        inx
-        inx
-        cpx     #10
-        bne     FZD1
+        sta     FNRSEL+FH_TCHR
+        tya
+        bne     DEC36
+        txa                     ; no tens: a space, unless there were hundreds
+        bne     DEC36
+        lda     #' '-'0'
+        bne     DEC37
+DEC36:  tya
+DEC37:  clc
+        adc     #'0'
+        sta     FNRSEL+FH_TCHR
+        lda     FZDGT
+        ora     #'0'
+        sta     FNRSEL+FH_TCHR
         rts
-
-; Powers of ten, little-endian, high to low.
-FZPOW10: DW     10000
-        DW      1000
-        DW      100
-        DW      10
-        DW      1
         ENDIF
 
 ; UNGATED, and it used to be gated. The composer's hook is an rts and the
@@ -317,11 +346,9 @@ INSC2:  lda     SWCHB
         lda     INCUR
         ora     #IN_SEL
         sta     INCUR
-; The left difficulty switch, which this client uses for the standings screen.
-; It is a SWITCH, not a button: what it reports is a POSITION, so it can only
-; ever be read as a level out of INCUR and never out of the newly-pressed byte
-; INSCAN returns. Holding it shows the standings; putting it back shows the
-; game.
+; The left difficulty switch. It is a SWITCH, not a button: what it reports is
+; a POSITION, so it can only ever be read as a level out of INCUR and never
+; out of the newly-pressed byte INSCAN returns. Nothing reads it now.
 INSC3:  lda     SWCHB
         and     #$40
         beq     INSC4

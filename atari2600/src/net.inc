@@ -168,37 +168,23 @@ NSM2:   sta     FZMIN0
         rts
 
 ; ---------------------------------------------------------------------------
-; NFRAME -- one frame of waiting, and the whole reason this bank has a display
-; kernel in it.
+; NFRAME -- one frame of waiting: a REAL frame, always. The cartridge's
+; kernel draws the rows it already holds, and the reply window is not
+; repainted until the READ, so redrawing them is both correct and free. The
+; old kernel's blind delay for /tables and /leave is gone: the rows are the
+; cartridge's, so a screen change has a picture too.
 ;
-; For a game request that is a REAL frame: the text rows still hold what the
-; composer built out of the last reply and the dice pointers still hold what
-; the last roll staged, and the reply window is not repainted until the READ,
-; so redrawing them is both correct and free. That is also why THE DICE ART
-; MUST BE AT FZART IN THIS BANK TOO -- DPTRn's high byte was written by a
-; DINIT this bank never ran. For the lobby's one-off RQTABLE and RQLEAVE it is
-; the old blind delay, because those two happen on a screen change where
-; nobody can see a blank.
-;
-; It clobbers X and Y on both paths, which is why the settle loop counts its
-; repeats in FZDLY. This port's first caller counted in Y as well and every
-; wait ran 256 times over -- seventy seconds where seventeen milliseconds were
-; meant, which looks exactly like a server that never answers.
-NFRAME: lda     FZREQ
-        cmp     #RQTABLE
-        beq     NFBLND
-        cmp     #RQLEAVE
-        beq     NFBLND
-        jmp     DFRAME
-NFBLND: jmp     FZWAIT
+; It clobbers X and Y, which is why the settle loop counts its repeats in
+; FZDLY. This port's first caller counted in Y as well and every wait ran 256
+; times over -- seventy seconds where seventeen milliseconds were meant,
+; which looks exactly like a server that never answers.
+NFRAME  EQU     DFRAME
 
 ; ---------------------------------------------------------------------------
 ; NPGO -- FNGO, paced by the display instead of by a spin loop.
 ;
-; The fixed tail's FNGO waits on ACKSEQ in a three-deep counted loop with the
-; screen dead. It cannot be changed there -- the tail is full and it is shared
-; with bsname, which has no picture to keep during an appkey call -- so this
-; is its twin, assembled into the one bank that polls.
+; fzname.asm's FNGO waits on ACKSEQ in a three-deep counted loop, in blank
+; frames. This is its twin for the one bank that polls, and it draws.
 ;
 ; The launch is identical and has to be: the next sequence number comes from
 ; the CART'S OWN persisted ACKSEQ + 1, never from a counter in RAM, because a
@@ -299,18 +285,3 @@ APRD:   jsr     NREAD
 ; wipe a window the caller may still be rendering the last good reply from.
 APRD1:  jmp     VALID8
 
-; FZWAIT -- one frame, roughly. A plain counted delay, used only where the
-; screen is blanked anyway: there is no vertical-blank interrupt on this
-; console, and the lobby's fetches have no picture to keep.
-;
-; IT CLOBBERS X AND Y, because it counts in them. Battleship's first caller
-; counted its own repeats in Y as well, so every wait ran 256 times over --
-; seventy seconds where seventeen milliseconds were meant, which looks exactly
-; like a server that never answers.
-FZWAIT: ldx     #16             ; ~17ms at 1.19MHz
-FZW1:   ldy     #0
-FZW2:   dey
-        bne     FZW2
-        dex
-        bne     FZW1
-        rts

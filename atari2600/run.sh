@@ -6,18 +6,28 @@
 # With a script it runs headless and exits; without one it opens a window.
 # `rom` is a basename in build/ and defaults to fujitzee.
 #
-# Five environment facts this wraps, each of which costs time to rediscover:
+# The MAME tree must have had fujinet-firmware/pico/atari-2600/emu/apply.sh
+# run against it from firmware with the 36-column kernel, FN_BLIT_K36BG and
+# FN_BLIT_K36GLYPH (#2641, #2645, #2646), and for anything that touches the
+# network a fujinet-pc must be listening -- the cartridge model talks to a
+# real one over BoIP. MAME is the single-driver build: MAME=<tree> (default
+# ~/Workspace/mame-a2600-tiles) and MAME_EXE=<binary> (default a2600).
+#
+# Four environment facts this wraps, each of which costs time to rediscover:
 #   - MAME must run FROM ITS OWN TREE or -autoboot_script is silently ignored.
 #   - SDL_VIDEODRIVER=dummy is required wherever there is no DISPLAY, because
 #     SDL comes up before the video backend is chosen.
 #   - fujinet-pc's BoIP listener takes ONE client, so a MAME left running
-#     starves the next run and the symptom is a hang, not an error.
+#     starves the next run and the symptom is a hang, not an error. Only a
+#     MAME running THIS image is stopped: other rigs on the machine are not
+#     ours to kill.
 #   - THROTTLED IS NOT A PERFORMANCE CHOICE. The server's start countdown and
 #     its move clock are WALL CLOCK, so an unthrottled run sits at "starting
-#     in 2" forever and never gets a turn. Set FAST=1 only for a screenshot
-#     of something that waits on nothing -- the layout ROM, for instance.
-#   - The layout ROM has no mailbox in it at all, so it runs in the STOCK
-#     cart slot; SLOT=a26_2k_4k is the default for it.
+#     in 2" forever and never gets a turn. Set FAST=1 only for a screenshot of
+#     something that waits on nothing.
+#
+# MAME's TIA mis-draws the kernel's first two columns (a pixel of pair 0 lands
+# a pixel left), MAME's alone: judge pixels from column 2, or in Stella.
 
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -25,18 +35,12 @@ HERE=$(pwd)
 
 ROM=${1:-fujitzee}
 SCRIPT=${2:-}
-MAME=${MAME:-$HOME/Workspace/mame}
+MAME=${MAME:-$HOME/Workspace/mame-a2600-tiles}
+MAME_EXE=${MAME_EXE:-a2600}
 
-if [ -z "${SLOT:-}" ]; then
-    case "$ROM" in
-        layout) SLOT=a26_2k_4k ;;
-        *)      SLOT=fujinet ;;
-    esac
-fi
+pkill -f -- "-cart $HERE/build/$ROM.bin" 2>/dev/null || true
 
-pkill -f "mame a2600" 2>/dev/null || true
-
-args=(a2600 -window -cartslot "$SLOT" -cart "$HERE/build/$ROM.bin"
+args=(a2600 -cartslot "${SLOT:-fujinet}" -cart "$HERE/build/$ROM.bin"
       -snapshot_directory "${SNAP:-$HERE/build/snap}")
 
 if [ -n "$SCRIPT" ]; then
@@ -48,7 +52,7 @@ fi
 
 [ -n "${DISPLAY:-}" ] || export SDL_VIDEODRIVER=dummy
 export FUJINET_TCP="${FUJINET_TCP:-127.0.0.1:9995}"
-export A2600_EMU="$HERE/emu"
+export A2600_EMU="$HERE/emu"    # where the harnesses find k36.lua
 
 cd "$MAME"
-exec ./mame "${args[@]}"
+exec "./$MAME_EXE" "${args[@]}"

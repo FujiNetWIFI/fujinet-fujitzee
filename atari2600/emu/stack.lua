@@ -1,9 +1,9 @@
 -- stack.lua -- the stack must stay above STKLOW.
 --
 -- This client moved the boundary: both 2600 siblings put variables in $80-$BF
--- and gave the stack 64 bytes, but the five dice pointer PAIRS and the
--- sixteen-bit score shadow do not fit in what that leaves. 46 bytes is still
--- twenty-three nested calls -- and "still" is a claim, so it is measured.
+-- and gave the stack 64 bytes, but the sixteen-bit score shadow and the
+-- keyboard's cells do not fit in what that leaves. 44 bytes is still
+-- twenty-two nested calls -- and "still" is a claim, so it is measured.
 if os.getenv("DRIVE_LUA") then dofile(os.getenv("DRIVE_LUA")) end
 local cpu = manager.machine.devices[":maincpu"]
 local STKLOW = tonumber(os.getenv("STKLOW") or "0xD3")
