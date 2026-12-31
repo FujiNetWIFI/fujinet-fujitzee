@@ -9,9 +9,8 @@ PLATFORM_COMBOS = \
   dragon+=coco
 
 # CoCo targets:
-#   make coco        → CoCo 1/2 build
-#   make coco3       → CoCo 3 build (320x200x16, MSDOS-style layout)
-#   make coco-dist   → combined disk with loader + both CoCo binaries
+#   make coco        → both builds, with a loader that picks one
+#   make coco3       → CoCo 3 build only (320x200x16, MSDOS-style layout)
 
 # SRC_DIRS may use the literal %PLATFORM% token.
 # It expands to the chosen PLATFORM plus any of its combos.
@@ -300,33 +299,23 @@ h89-smoke:
 ## CUSTOM DISTRIBUTION RECIPES                                 ##
 #################################################################
 
-# Variables for coco-dist. "FUJITZEE" is already 8 characters, so the
-# per-model binaries use the shortened FUJITZE1 / FUJITZE3 names that the
-# loader (support/coco/loader.c) expects.
-R2R_PRODUCT = r2r/coco/$(PRODUCT)
-COCO_DISK   = $(R2R_PRODUCT).dsk
+# The CoCo disk holds both builds and support/coco/loader.c, which runs the
+# one for the model. "FUJITZEE" already takes all 8 characters, so
+# FUJITZE1 / FUJITZE3. The CoCo 3 build runs this hook too, hence the ifneq.
+ifneq ($(MAKE_COCO3),COCO3)
+COCO3_DIR = $(BUILD_DIR)/coco3
 
-# Combined CoCo 1/2 + CoCo 3 disk, with a loader that auto-detects the model.
-coco-dist:
-	$(MAKE) clean
-	rm -rf build
-	$(MAKE) coco
-	mv $(R2R_PRODUCT).bin $(R2R_PRODUCT)1.bin
-
-	rm -rf build
-	$(MAKE) coco3
-	mv $(R2R_PRODUCT).bin $(R2R_PRODUCT)3.bin
-
-	cmoc -o $(R2R_PRODUCT).bin support/coco/loader.c
-
-	$(RM) $(COCO_DISK)
-	decb dskini $(COCO_DISK)
-	mkdir -p build/coco
-	echo RUNM\"$(PRODUCT_UPPER)\" > build/coco/autoexec.bas
-	decb copy -t -0 build/coco/autoexec.bas $(COCO_DISK),AUTOEXEC.BAS
-	decb copy -b -2 $(R2R_PRODUCT).bin  $(COCO_DISK),$(PRODUCT_UPPER).BIN
-	decb copy -b -2 $(R2R_PRODUCT)1.bin $(COCO_DISK),FUJITZE1.BIN
-	decb copy -b -2 $(R2R_PRODUCT)3.bin $(COCO_DISK),FUJITZE3.BIN
+coco/disk-post::
+	$(MAKE) -f $(PLATFORM_MK) MAKE_COCO3=COCO3 BUILD_DIR=$(COCO3_DIR) R2R_DIR=$(COCO3_DIR)/r2r r2r
+	cmoc -o $(COCO3_DIR)/loader.bin support/coco/loader.c
+	echo RUNM\"$(PRODUCT_UPPER)\" > $(COCO3_DIR)/autoexec.bas
+	$(RM) $(DISK)
+	decb dskini $(DISK)
+	decb copy -t -0 $(COCO3_DIR)/autoexec.bas $(DISK),AUTOEXEC.BAS
+	decb copy -b -2 $(COCO3_DIR)/loader.bin $(DISK),$(PRODUCT_UPPER).BIN
+	decb copy -b -2 $(EXECUTABLE) $(DISK),FUJITZE1.BIN
+	decb copy -b -2 $(COCO3_DIR)/r2r/coco/$(PRODUCT).bin $(DISK),FUJITZE3.BIN
+endif
 
 #################################################################
 ## NES TESTING                                                 ##
